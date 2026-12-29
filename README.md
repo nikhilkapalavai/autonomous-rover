@@ -26,7 +26,8 @@ while building it:
 
 My planner estimates how obstacles are moving and this Nav2 setup does not, which is
 probably most of the difference in busy rooms. The learned margins did not measurably
-help. A second round, on 300 new rooms, is running.
+help. These are from round 1. A second round, on 300 new rooms, gave a similar picture, but
+some of its runs are being repeated because the laptop was running slowly.
 [Full results and what went wrong](docs/results/README.md).
 
 ## Try it

@@ -1,5 +1,23 @@
 # Results
 
+## Round 2 (provisional)
+
+Code version `fb7e36f`. Busy rooms 300 to 599 and normal rooms 300 to 399, all new.
+The full table is in [round2/table.md](round2/table.md).
+
+**These numbers may still change.** In 380 of the 1,400 runs, the laptop could not keep the
+simulator at 0.9 times real speed or better, as it did for every run in round 1. Those runs
+are being repeated. They were chosen by speed alone, not by result, and both sets of numbers
+will be reported.
+
+![Success and collision rates](round2/rates.png)
+
+- In busy rooms, the custom planner with learned margins reached the goal in 99.3% of rooms
+  and Nav2 in 92.0%. Only the custom planner succeeded in 23 rooms, and only Nav2 did in 1.
+- In normal rooms it was 99% against 96%, which could easily be luck.
+- The three custom versions reached 97.7% (no margin), 99.7% (fixed) and 99.3% (learned).
+  Learned against no margin was 7 rooms to 2, which could also be luck.
+
 ## Round 1
 
 Code version `c737f6f`. Rooms 0 to 299, which were never used while building or tuning.
