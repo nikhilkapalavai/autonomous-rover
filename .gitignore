@@ -1,0 +1,23 @@
+# ROS 2 build output
+build/
+install/
+log/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# Webots
+.*.wbproj
+*.jpg.cache
+
+# Recordings and results too large for git
+*.db3
+*.mcap
+bags/
+
+# Secrets and editor files
+.env
+.vscode/
