@@ -1,0 +1,28 @@
+# Runs on every push: the automated tests, then a set of rooms in the quick
+# simulator, so a change that makes the driving worse is noticed right away.
+name: Tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PYTHONPATH: src/rover_sim:src/rover_nav:src/rover_bench
+      OMP_NUM_THREADS: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy==1.26.4 scipy==1.11.4 matplotlib==3.6.3 pytest
+      - name: Automated tests
+        run: python -m pytest -q src/rover_sim/test src/rover_nav/test src/rover_bench/test
+      - name: Drive 24 busy rooms in the quick simulator
+        run: python -m rover_bench.quick_rooms --count 24 --kind busy --min-success 22 --workers 4
+      - name: Check how well commands are understood
+        run: python -m rover_bench.command_check data/commands_test.json

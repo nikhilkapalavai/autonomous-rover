@@ -1,0 +1,94 @@
+"""Drives many rooms in the quick 2D simulator, to see if a change helped or hurt.
+
+    python3 -m rover_bench.quick_rooms --count 24 --kind busy
+
+This takes about a minute instead of hours, but has no real physics. Use it for
+tuning and for catching mistakes, never for final results. It starts at room 1000
+so that the rooms used for the real benchmark (0 to 299) stay unseen.
+"""
+
+import argparse
+import math
+import os
+import statistics
+import sys
+from concurrent.futures import ProcessPoolExecutor
+
+import numpy as np
+
+from rover_nav.avoidance import choose_command
+from rover_nav.margins import FIXED_MARGINS, LearnedMargins
+from rover_nav.tracking import ObjectTracker
+from rover_sim.course import KINDS, make_course
+from rover_sim.fast_sim import FastSim, SeenMap
+
+TIME_LIMIT = 120.0
+
+
+def drive(job):
+    """Drive one room. Returns (seed, result, time, path efficiency, closest gap)."""
+    seed, kind, margin_type = job
+    course = make_course(seed, kind)
+    sim, seen = FastSim(course), SeenMap(course)
+    tracker, learned = ObjectTracker(), LearnedMargins()
+    route, step = None, 0
+    while sim.time < TIME_LIMIT:
+        points = sim.scan_points()
+        world = sim.to_world(points)
+        seen.add(world, sim.time)
+        if step % 10 == 0:
+            route = seen.route((sim.x, sim.y), course.goal, sim.time) or route
+        step += 1
+
+        tracker.update(world, sim.time)
+        movers = tracker.movers()
+        velocities, moving = np.zeros_like(points), np.zeros(len(points), dtype=bool)
+        for track in movers:
+            velocities[track.points], moving[track.points] = track.velocity, True
+        velocities = sim.to_rover(velocities + (sim.x, sim.y))
+        margins = {'learned': learned.update(movers, sim.time), 'fixed': FIXED_MARGINS,
+                   'none': None}[margin_type]
+
+        if route is None:
+            sim.step(0.0, 0.5)
+        else:
+            choice = choose_command(sim.speed, sim.turn, points, sim.to_rover(route),
+                                    velocities, moving, margins)
+            sim.step(choice.speed, choice.turn)
+        if sim.closest <= 0:
+            return seed, 'collision', sim.time, 0.0, 0.0
+        if math.dist((sim.x, sim.y), course.goal) < 0.15:
+            return (seed, 'success', sim.time, course.shortest_path / max(sim.distance, 0.01),
+                    sim.closest)
+    return seed, 'timeout', sim.time, 0.0, sim.closest
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--first', type=int, default=1000)
+    parser.add_argument('--count', type=int, default=24)
+    parser.add_argument('--kind', choices=KINDS[:2], default='busy')
+    parser.add_argument('--margins', choices=['none', 'fixed', 'learned'], default='learned')
+    parser.add_argument('--min-success', type=int, default=0, help='fail if fewer rooms succeed')
+    parser.add_argument('--workers', type=int, default=max(os.cpu_count() - 2, 1))
+    options = parser.parse_args()
+
+    jobs = [(seed, options.kind, options.margins)
+            for seed in range(options.first, options.first + options.count)]
+    with ProcessPoolExecutor(options.workers) as pool:
+        runs = list(pool.map(drive, jobs))
+    finished = [run for run in runs if run[1] == 'success']
+    print(f'{len(finished)} of {len(runs)} rooms solved')
+    for seed, result, time, _, _ in runs:
+        if result != 'success':
+            print(f'  room {seed}: {result} after {time:.0f} s')
+    if finished:
+        print(f'Average time {statistics.mean(run[2] for run in finished):.1f} s, '
+              f'path efficiency {statistics.mean(run[3] for run in finished):.2f}, '
+              f'smallest gap {min(run[4] for run in finished) * 100:.1f} cm')
+    if len(finished) < options.min_success:
+        sys.exit(f'Expected at least {options.min_success}')
+
+
+if __name__ == '__main__':
+    main()
