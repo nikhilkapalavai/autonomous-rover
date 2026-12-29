@@ -1,6 +1,7 @@
 # What the referee sees during a run. These are true values from the simulator,
 # for scoring only. The rover's own code must not use them.
 int32 seed
+int32 load_number          # goes up by one each time a course is loaded
 float64 time               # seconds since the course was loaded
 float64 x
 float64 y

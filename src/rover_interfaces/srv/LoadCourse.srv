@@ -1,5 +1,6 @@
 # Puts the rover at the start of a new course.
 int32 seed
+bool busy  # use the version of the room with wandering obstacles
 ---
 float64 width
 float64 depth

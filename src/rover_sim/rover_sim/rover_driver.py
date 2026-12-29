@@ -24,6 +24,8 @@ from rover_sim.drive_math import approach, move_pose, wheel_speeds
 
 
 class RoverDriver:
+    latest_pose = None  # the rover's own estimate, read by the referee
+
     def init(self, webots_node, properties):
         self.robot = webots_node.robot
         self.time_step = int(self.robot.getBasicTimeStep())
@@ -116,6 +118,7 @@ class RoverDriver:
             # Wheels are good at distance and the gyro is good at turning, so
             # each is used for what it does best.
             self.pose = move_pose(*self.pose, distance, turn_rate * elapsed)
+            RoverDriver.latest_pose = self.pose
             self.publish_odometry(now, distance / elapsed, turn_rate)
         self.last_angles, self.last_time = angles, now
 

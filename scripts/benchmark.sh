@@ -18,7 +18,7 @@ for ((worker = 0; worker < workers; worker++)); do
   bash scripts/run_bench.sh $((${BASE:-1} + worker)) "$controller" benchmark \
     --seeds "$seeds" --out "$folder/${controller}_$worker.jsonl" &
   pids+=($!)
-  sleep 2
+  sleep 4  # starting them all at once makes each one slow to load
 done
 failed=0
 for pid in "${pids[@]}"; do wait "$pid" || failed=1; done

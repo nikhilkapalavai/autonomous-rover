@@ -5,6 +5,8 @@
 seed      which room to build; the same number always gives the same room
 max_pace  run up to this many times faster than real time (1 = real time)
 port      change this to run several simulators at once
+true_position  true = also publish the rover's exact position on the map, for
+               testing avoidance separately from mapping
 window    true = watch it in Webots; false = run hidden, which is much faster
 """
 
@@ -34,7 +36,10 @@ def choose_webots(window):
     """
     if not window:
         os.environ['WEBOTS_HOME'] = LINUX_WEBOTS
-        os.environ['WEBOTS_OFFSCREEN'] = '1'
+        if 'ROVER_VIRTUAL_SCREEN' in os.environ:
+            os.environ['DISPLAY'] = os.environ['ROVER_VIRTUAL_SCREEN']
+        else:
+            os.environ['WEBOTS_OFFSCREEN'] = '1'  # start a virtual screen
         utils.is_wsl = webots_launcher.is_wsl = lambda: False
     elif utils.is_wsl():
         # webots_ros2 2025.0.0 takes the Windows address from /etc/resolv.conf.
@@ -59,7 +64,8 @@ def start(context):
         file.write(f'<?xml version="1.0"?><robot name="rover"><webots>'
                    f'<plugin type="rover_sim.rover_driver.RoverDriver"/>'
                    f'<plugin type="rover_sim.referee.Referee"><seed>{seed}</seed>'
-                   f'<maxPace>{max_pace}</maxPace></plugin></webots></robot>')
+                   f'<maxPace>{max_pace}</maxPace>'
+                   f'<truePosition>{value("true_position").lower()}</truePosition></plugin></webots></robot>')
 
     webots = WebotsLauncher(world=world_path, port=port, gui=window,
                             mode='realtime' if max_pace == 1 else 'fast')
@@ -76,5 +82,6 @@ def generate_launch_description():
         DeclareLaunchArgument('max_pace', default_value='1'),
         DeclareLaunchArgument('port', default_value='1234'),
         DeclareLaunchArgument('window', default_value='true'),
+        DeclareLaunchArgument('true_position', default_value='false'),
         OpaqueFunction(function=start),
     ])

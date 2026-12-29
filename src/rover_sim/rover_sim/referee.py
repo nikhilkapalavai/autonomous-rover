@@ -11,14 +11,17 @@ import math
 import time
 
 import rclpy
+from geometry_msgs.msg import TransformStamped
 from rclpy.time import Time
 from rosgraph_msgs.msg import Clock
+from tf2_ros import TransformBroadcaster
 
 from rover_interfaces.msg import RunStatus
 from rover_interfaces.srv import LoadCourse
 from rover_sim import world
 from rover_sim.course import make_course
 from rover_sim.geometry import distance_to_shape, rover_clearance
+from rover_sim.rover_driver import RoverDriver
 
 # The physics engine lets things touch at a gap of about a millimetre.
 TOUCHING = 0.002
@@ -40,6 +43,8 @@ class Referee:
         self.clock_publisher = self.node.create_publisher(Clock, '/clock', 10)
         self.status_publisher = self.node.create_publisher(RunStatus, 'run_status', 10)
         self.node.create_service(LoadCourse, 'load_course', self.on_load_course)
+        self.true_position = properties.get('truePosition') == 'true'
+        self.tf_broadcaster = TransformBroadcaster(self.node)
         self.pace_start = None
         self.steps = 0
         self.begin(make_course(int(properties.get('seed', '0'))))
@@ -47,6 +52,7 @@ class Referee:
     def begin(self, course):
         self.course = course
         self.started = self.robot.getTime()
+        self.loads = getattr(self, 'loads', 0) + 1
         self.mover_places = [self.robot.getFromDef(f'MOVER_{i}').getField('translation')
                              for i in range(len(course.movers))]
         self.closest = math.inf
@@ -54,7 +60,7 @@ class Referee:
         self.last_position = None
 
     def on_load_course(self, request, response):
-        course = make_course(request.seed)
+        course = make_course(request.seed, request.busy)
         while self.course_objects.getCount():
             self.course_objects.removeMF(0)
         self.course_objects.importMFNodeFromString(0, world.course_nodes(course))
@@ -92,12 +98,15 @@ class Referee:
             if distance_to_shape((x, y), shape) < clearance + 0.17:
                 clearance = min(clearance, rover_clearance(x, y, heading, shape))
         self.closest = min(self.closest, clearance)
+        if self.true_position and RoverDriver.latest_pose:
+            self.publish_true_position(x, y, heading)
         if self.last_position is not None:
             self.driven += math.dist((x, y), self.last_position)
         self.last_position = (x, y)
 
         status = RunStatus()
         status.seed = self.course.seed
+        status.load_number = self.loads
         status.time = elapsed
         status.x, status.y, status.heading = x, y, heading
         status.distance_to_goal = math.dist((x, y), self.course.goal)
@@ -106,6 +115,20 @@ class Referee:
         status.closest_approach = self.closest
         status.collided = self.closest < TOUCHING
         self.status_publisher.publish(status)
+
+    def publish_true_position(self, x, y, heading):
+        """Correct the rover's own position estimate, as perfect mapping would."""
+        odom_x, odom_y, odom_heading = RoverDriver.latest_pose
+        turn = heading - odom_heading
+        cos, sin = math.cos(turn), math.sin(turn)
+        transform = TransformStamped()
+        transform.header.stamp = Time(seconds=self.robot.getTime() + 0.1).to_msg()
+        transform.header.frame_id, transform.child_frame_id = 'map', 'odom'
+        transform.transform.translation.x = x - odom_x * cos + odom_y * sin
+        transform.transform.translation.y = y - odom_x * sin - odom_y * cos
+        transform.transform.rotation.z = math.sin(turn / 2)
+        transform.transform.rotation.w = math.cos(turn / 2)
+        self.tf_broadcaster.sendTransform(transform)
 
     def keep_pace(self, now):
         """In fast mode, don't outrun the navigation software."""

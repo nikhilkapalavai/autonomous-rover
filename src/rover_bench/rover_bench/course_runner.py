@@ -5,6 +5,7 @@ import math
 import numpy as np
 import rclpy
 from geometry_msgs.msg import PoseStamped
+from lifecycle_msgs.srv import GetState
 from nav2_msgs.action import NavigateToPose
 from nav2_msgs.srv import ClearEntireCostmap
 from rclpy.action import ActionClient
@@ -26,10 +27,11 @@ class SimulatorStopped(RuntimeError):
 
 
 class CourseRunner(Node):
-    def __init__(self, controller):
+    def __init__(self, controller, mapping=True):
         super().__init__('course_runner', parameter_overrides=[
             rclpy.parameter.Parameter('use_sim_time', value=True)])
         self.controller = controller
+        self.mapping = mapping
         self.status = None
         self.create_subscription(RunStatus, 'run_status', self.on_status, 10)
         self.goal_publisher = self.create_publisher(PoseStamped, 'goal_pose', 1)
@@ -66,7 +68,7 @@ class CourseRunner(Node):
         while self.next_status().time < until:
             pass
 
-    def call(self, client, request, timeout=30.0):
+    def call(self, client, request, timeout=90.0):
         if not client.wait_for_service(timeout):
             raise SimulatorStopped(f'{client.srv_name} is not available')
         future = client.call_async(request)
@@ -75,15 +77,25 @@ class CourseRunner(Node):
             raise SimulatorStopped(f'{client.srv_name} did not answer')
         return future.result()
 
+    def wait_until_ready(self):
+        """Nav2 takes a while to start and turns goals away until it has."""
+        if self.controller != 'nav2':
+            return
+        client = self.create_client(GetState, 'bt_navigator/get_state')
+        while self.call(client, GetState.Request()).current_state.label != 'active':
+            self.wait(0.5)
+
     # --- running a course ---
 
-    def load(self, seed):
+    def load(self, seed, busy=False):
         """Start a course with an empty map. Returns the course details."""
-        course = self.call(self.load_client, LoadCourse.Request(seed=seed))
-        while self.next_status().seed != seed:
+        loads = self.next_status().load_number
+        course = self.call(self.load_client, LoadCourse.Request(seed=seed, busy=busy))
+        while self.next_status().load_number == loads:
             pass
         self.wait(0.5)
-        self.call(self.reset_client, Reset.Request())
+        if self.mapping:
+            self.call(self.reset_client, Reset.Request())
         for client in self.clear_clients:
             self.call(client, ClearEntireCostmap.Request())
         self.wait(1.5)

@@ -10,6 +10,11 @@ number=$1 controller=$2 program=$3
 shift 3
 source "$HOME/rover_ws/install/setup.bash"
 export ROS_DOMAIN_ID=$((20 + number)) ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST OMP_NUM_THREADS=2
+# The benchmark tests avoidance by itself, so the simulator supplies the position.
+mapping=true
+[ "$program" = benchmark ] && mapping=false
+true_position=true
+[ "$mapping" = true ] && true_position=false
 logs="$HOME/rover_ws/run_logs/$number"
 mkdir -p "$logs"
 
@@ -25,10 +30,19 @@ close_webots() {
 }
 close_webots
 
+# Webots needs a screen even when hidden. Each run gets its own virtual one,
+# because several starting at once can otherwise pick the same screen and hang.
+screen_pid=
+if [ "${WINDOW:-false}" != true ]; then
+  export ROVER_VIRTUAL_SCREEN=":$((100 + number))"
+  Xvfb "$ROVER_VIRTUAL_SCREEN" -screen 0 640x480x24 > /dev/null 2>&1 &
+  screen_pid=$!
+fi
+
 setsid ros2 launch rover_sim sim.launch.py port:="$port" \
-  window:="${WINDOW:-false}" max_pace:="${MAX_PACE:-3}" > "$logs/sim.log" 2>&1 &
+  true_position:="$true_position" window:="${WINDOW:-false}" max_pace:="${MAX_PACE:-3}" > "$logs/sim.log" 2>&1 &
 sim=$!
-setsid ros2 launch rover_nav nav.launch.py controller:="$controller" \
+setsid ros2 launch rover_nav nav.launch.py controller:="$controller" mapping:="$mapping" \
   decision_log:="$logs/decisions.jsonl" > "$logs/nav.log" 2>&1 &
 nav=$!
 cleanup() {
@@ -41,7 +55,8 @@ cleanup() {
   done
   kill -KILL -- "-$sim" "-$nav" 2>/dev/null || true
 }
-trap cleanup EXIT
+stop_screen() { [ -z "$screen_pid" ] || kill "$screen_pid" 2>/dev/null || true; }
+trap "cleanup; stop_screen" EXIT
 trap "exit 130" INT TERM
 
 ros2 run rover_bench "$program" --controller "$controller" "$@"

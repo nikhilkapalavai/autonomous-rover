@@ -48,6 +48,7 @@ def main():
     rclpy.init()
     runner = CourseRunner(options.controller)
     try:
+        runner.wait_until_ready()
         runner.load(options.seed)
         explore(runner, options.explore)
         print(f'Mapped the room in {options.explore:.0f} s, '

@@ -3,7 +3,7 @@
 import heapq
 import math
 import random
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -32,6 +32,22 @@ class Mover:
         part = min(travelled, 2 * length - travelled) / length
         return Circle(self.x1 + part * (self.x2 - self.x1),
                       self.y1 + part * (self.y2 - self.y1), self.radius)
+
+
+@dataclass(frozen=True)
+class Walker:
+    """A round obstacle that wanders: it turns, changes speed, stops and starts.
+
+    path holds (time, x, y) for every point where it changes what it is doing.
+    """
+
+    path: tuple
+    radius: float
+
+    def at(self, time):
+        times = [point[0] for point in self.path]
+        return Circle(float(np.interp(time, times, [point[1] for point in self.path])),
+                      float(np.interp(time, times, [point[2] for point in self.path])), self.radius)
 
 
 @dataclass(frozen=True)
@@ -195,10 +211,58 @@ def _try_course(rng, seed):
                   route_length(shortest), tuple(boxes), tuple(circles), tuple(movers))
 
 
-def make_course(seed):
-    """Build the room for a seed, skipping layouts that have no route."""
+WALK_TIME = 200.0
+
+
+def _make_walker(rng, grid, start, goal):
+    """A walker that stays off the fixed obstacles, the start and the goal."""
+    radius = rng.uniform(0.1, 0.18)
+    spots = np.argwhere(grid.gap >= radius + 0.05)
+
+    def leg_is_clear(a, b):
+        line = np.linspace(a, b, 40)
+        if min(np.hypot(*(line - end).T).min() for end in (start, goal)) < 0.7:
+            return False
+        return all(grid.gap[grid.cell(*point)] >= radius for point in line)
+
+    here = None
+    for _ in range(200):
+        spot = tuple(float(v) for v in grid.centres[tuple(spots[rng.randrange(len(spots))])])
+        if leg_is_clear(spot, spot):
+            here = spot
+            break
+    if here is None:
+        return None
+    time, path = 0.0, [(0.0, *here)]
+    while time < WALK_TIME:
+        there = here
+        for _ in range(60):
+            angle, length = rng.uniform(-math.pi, math.pi), rng.uniform(0.4, 2.0)
+            spot = (here[0] + length * math.cos(angle), here[1] + length * math.sin(angle))
+            if leg_is_clear(here, spot):
+                there = spot
+                break
+        time += math.dist(here, there) / rng.uniform(0.06, 0.2)
+        path.append((time, *there))
+        time += rng.uniform(0.5, 4.0) if rng.random() < 0.5 else 0.01
+        path.append((time, *there))
+        here = there
+    return Walker(tuple(path), radius)
+
+
+def make_course(seed, busy=False):
+    """Build the room for a seed, skipping layouts that have no route.
+
+    A busy course is the same room with 2 to 4 walkers instead of movers.
+    """
     rng = random.Random(seed)
-    while True:
+    course = None
+    while course is None:
         course = _try_course(rng, seed)
-        if course is not None:
-            return course
+    if not busy:
+        return course
+    rng = random.Random(f'busy {seed}')
+    grid = Grid(course.width, course.depth, [*course.boxes, *course.circles])
+    walkers = [_make_walker(rng, grid, course.start[:2], course.goal)
+               for _ in range(rng.randint(2, 4))]
+    return replace(course, movers=tuple(walker for walker in walkers if walker is not None))

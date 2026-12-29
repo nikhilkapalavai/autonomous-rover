@@ -51,3 +51,16 @@ def test_lidar_rays_measure_the_right_distance():
     distances = cast_rays(0, 0, np.array([0, math.pi / 2, math.pi]), shapes)
     assert distances[:2] == pytest.approx([1.9, 2.5])
     assert math.isinf(distances[2])
+
+
+@pytest.mark.parametrize('seed', SEEDS)
+def test_walkers_avoid_fixed_obstacles_and_the_goal(seed):
+    course = make_course(seed, busy=True)
+    assert course.boxes == make_course(seed).boxes
+    assert 1 <= len(course.movers) <= 4
+    for walker in course.movers:
+        for time in np.arange(0, 150, 0.5):
+            spot = walker.at(time)
+            gaps = [distance_to_shape((spot.x, spot.y), shape) for shape in [*course.boxes, *course.circles]]
+            assert min(gaps) > walker.radius - 0.06
+            assert math.dist((spot.x, spot.y), course.goal) > 0.6

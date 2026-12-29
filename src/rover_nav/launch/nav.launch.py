@@ -2,6 +2,8 @@
 
     ros2 launch rover_nav nav.launch.py controller:=custom
 
+mapping     true = build a map and find the rover on it; false = the simulator
+            supplies the position (start it with true_position:=true)
 controller  custom = this project's avoidance code, nav2 = Nav2's MPPI controller
 decision_log  file to record every decision in, for working out what went wrong
 Everything else, including the route planner and the safety stop, is shared.
@@ -36,12 +38,14 @@ def generate_launch_description():
 
     return LaunchDescription([
         DeclareLaunchArgument('controller', default_value='custom'),
+        DeclareLaunchArgument('mapping', default_value='true'),
         DeclareLaunchArgument('decision_log', default_value=''),
         SetParameter('use_sim_time', True),
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(os.path.join(
                 get_package_share_directory('slam_toolbox'), 'launch', 'online_async_launch.py')),
-            launch_arguments={'slam_params_file': config, 'use_sim_time': 'true'}.items()),
+            launch_arguments={'slam_params_file': config, 'use_sim_time': 'true'}.items(),
+            condition=IfCondition(LaunchConfiguration('mapping'))),
         Node(package='rover_nav', executable='safety', output='screen'),
         nav2_node('nav2_planner', 'planner_server'),
 
