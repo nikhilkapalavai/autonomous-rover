@@ -74,6 +74,7 @@ class MissionRunner(CourseRunner):
 def check_explore(runner, seed):
     runner.load(seed)
     course = make_course(seed)
+    runner.start()
     runner.tell('explore the room')
     took = runner.wait_to_hear('Finished exploring', 240)
     share = runner.share_mapped(course)
@@ -108,12 +109,13 @@ def check_go(runner, seed):
 def check_follow(runner, seed, seconds=90):
     course_seed, course = seed, make_course(seed, 'follow')
     runner.load(course_seed, 'follow')
+    runner.start()
     runner.tell('follow me')
     walk = course.movers[0].walk
     gaps, states = [], []
     started = runner.next_status().time
     while (status := runner.next_status()).time < started + seconds:
-        person = walk.at(status.time)
+        person = walk.at(status.run_time)
         gaps.append(math.dist((person.x, person.y), (status.x, status.y)))
         states.append(runner.state)
         if status.collided:
@@ -122,7 +124,7 @@ def check_follow(runner, seed, seconds=90):
     gaps = np.array(gaps)
     near = float((gaps < 1.8).mean())
     locked = states.count('following') / len(states)
-    print(f'Follow: person walked {walk.distance(status.time):.1f} m; within 1.8 m {near:.0%} of the '
+    print(f'Follow: person walked {walk.distance(status.run_time):.1f} m; within 1.8 m {near:.0%} of the '
           f'time, average {gaps.mean():.2f} m; person in sight {locked:.0%}; closest gap '
           f'{status.closest_approach * 100:.0f} cm', flush=True)
     return near > 0.8 and not status.collided

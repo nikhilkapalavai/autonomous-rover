@@ -37,6 +37,7 @@ class CourseRunner(Node):
         self.goal_publisher = self.create_publisher(PoseStamped, 'goal_pose', 1)
         self.cancel_publisher = self.create_publisher(Empty, 'cancel_goal', 1)
         self.forget_publisher = self.create_publisher(Empty, 'forget_movers', 1)
+        self.start_publisher = self.create_publisher(Empty, 'start_course', 1)
         self.load_client = self.create_client(LoadCourse, 'load_course')
         self.reset_client = self.create_client(Reset, 'slam_toolbox/reset')
         costmaps = ['global_costmap'] + (['local_costmap'] if controller == 'nav2' else [])
@@ -104,6 +105,12 @@ class CourseRunner(Node):
         self.map_offset = self.find_map_offset()
         return course
 
+    def start(self):
+        """Set the obstacles moving. Until now they have been standing still."""
+        self.start_publisher.publish(Empty())
+        while self.next_status().run_time == 0:
+            pass
+
     def pose_on_map(self):
         for _ in range(500):
             try:
@@ -164,6 +171,8 @@ class CourseRunner(Node):
 
     def drive_to(self, x, y, time_limit=TIME_LIMIT):
         """Drive to a point and return what happened."""
+        if self.next_status().run_time == 0:
+            self.start()
         first = self.next_status()
         self.send_goal(x, y)
         trail, last_kept, retries, retry_at = [], -math.inf, 0, None

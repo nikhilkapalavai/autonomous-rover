@@ -14,6 +14,7 @@ import rclpy
 from geometry_msgs.msg import TransformStamped
 from rclpy.time import Time
 from rosgraph_msgs.msg import Clock
+from std_msgs.msg import Empty
 from tf2_ros import TransformBroadcaster
 
 from rover_interfaces.msg import RunStatus
@@ -43,11 +44,13 @@ class Referee:
         self.clock_publisher = self.node.create_publisher(Clock, '/clock', 10)
         self.status_publisher = self.node.create_publisher(RunStatus, 'run_status', 10)
         self.node.create_service(LoadCourse, 'load_course', self.on_load_course)
+        self.node.create_subscription(Empty, 'start_course', lambda _: self.start(), 1)
         self.true_position = properties.get('truePosition') == 'true'
         self.tf_broadcaster = TransformBroadcaster(self.node)
         self.pace_start = None
         self.steps = 0
         self.begin(make_course(int(properties.get('seed', '0'))))
+        self.start()
 
     def begin(self, course):
         self.course = course
@@ -55,9 +58,16 @@ class Referee:
         self.loads = getattr(self, 'loads', 0) + 1
         self.mover_places = [self.robot.getFromDef(f'MOVER_{i}').getField('translation')
                              for i in range(len(course.movers))]
+        self.run_started = None  # obstacles stand still until start() is called
         self.closest = math.inf
         self.driven = 0.0
         self.last_position = None
+
+    def start(self):
+        """Set the obstacles moving and start scoring."""
+        self.run_started = self.robot.getTime()
+        self.closest = math.inf
+        self.driven = 0.0
 
     def on_load_course(self, request, response):
         course = make_course(request.seed, request.kind or 'normal')
@@ -80,16 +90,16 @@ class Referee:
         self.clock_publisher.publish(Clock(clock=Time(seconds=now).to_msg()))
         rclpy.spin_once(self.node, timeout_sec=0)
 
-        elapsed = now - self.started
+        elapsed = 0.0 if self.run_started is None else now - self.run_started
         for field, mover in zip(self.mover_places, self.course.movers):
             place = mover.at(elapsed)
             field.setSFVec3f([place.x, place.y, world.OBSTACLE_HEIGHT / 2])
         self.steps += 1
         if self.steps % self.score_every == 0:
-            self.score(elapsed)
+            self.score(now - self.started, elapsed)
         self.keep_pace(now)
 
-    def score(self, elapsed):
+    def score(self, since_load, elapsed):
         pose = self.rover.getPose()  # a 4x4 matrix, row by row
         x, y = pose[3], pose[7]
         heading = math.atan2(pose[4], pose[0])
@@ -107,7 +117,8 @@ class Referee:
         status = RunStatus()
         status.seed = self.course.seed
         status.load_number = self.loads
-        status.time = elapsed
+        status.time = since_load
+        status.run_time = elapsed
         status.x, status.y, status.heading = x, y, heading
         status.distance_to_goal = math.dist((x, y), self.course.goal)
         status.distance_driven = self.driven

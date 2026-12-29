@@ -50,6 +50,7 @@ def main():
     try:
         runner.wait_until_ready()
         runner.load(options.seed)
+        runner.start()
         explore(runner, options.explore)
         print(f'Mapped the room in {options.explore:.0f} s, '
               f'map error {runner.map_error() * 100:.1f} cm', flush=True)
