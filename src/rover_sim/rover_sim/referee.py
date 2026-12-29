@@ -49,7 +49,7 @@ class Referee:
         self.tf_broadcaster = TransformBroadcaster(self.node)
         self.pace_start = None
         self.steps = 0
-        self.begin(make_course(int(properties.get('seed', '0'))))
+        self.begin(make_course(int(properties.get('seed', '0')), properties.get('kind', 'normal')))
         self.start()
 
     def begin(self, course):

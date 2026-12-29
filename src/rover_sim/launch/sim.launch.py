@@ -3,6 +3,7 @@
     ros2 launch rover_sim sim.launch.py seed:=1000
 
 seed      which room to build; the same number always gives the same room
+kind      normal, busy (more moving obstacles) or follow (a person to follow)
 max_pace  run up to this many times faster than real time (1 = real time)
 port      change this to run several simulators at once
 true_position  true = also publish the rover's exact position on the map, for
@@ -58,12 +59,13 @@ def start(context):
     folder = tempfile.mkdtemp(prefix='rover_')
     world_path = os.path.join(folder, 'room.wbt')
     with open(world_path, 'w') as file:
-        file.write(world_file(make_course(seed)))
+        file.write(world_file(make_course(seed, value('kind'))))
     plugins_path = os.path.join(folder, 'plugins.urdf')
     with open(plugins_path, 'w') as file:
         file.write(f'<?xml version="1.0"?><robot name="rover"><webots>'
                    f'<plugin type="rover_sim.rover_driver.RoverDriver"/>'
                    f'<plugin type="rover_sim.referee.Referee"><seed>{seed}</seed>'
+                   f'<kind>{value("kind")}</kind>'
                    f'<maxPace>{max_pace}</maxPace>'
                    f'<truePosition>{value("true_position").lower()}</truePosition></plugin></webots></robot>')
 
@@ -79,6 +81,7 @@ def start(context):
 def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('seed', default_value='1000'),
+        DeclareLaunchArgument('kind', default_value='normal'),
         DeclareLaunchArgument('max_pace', default_value='1'),
         DeclareLaunchArgument('port', default_value='1234'),
         DeclareLaunchArgument('window', default_value='true'),

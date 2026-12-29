@@ -24,6 +24,7 @@ setup(
         'mission = rover_nav.mission_node:main',
         'navigator = rover_nav.navigator_node:main',
         'safety = rover_nav.safety_node:main',
+        'talk = rover_nav.talk:main',
         'wander = rover_nav.wander_node:main',
     ]},
 )

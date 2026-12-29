@@ -1,0 +1,179 @@
+# How the rover works
+
+This explains the whole project in the order the information flows, and why each
+part is the way it is. File names are given so you can read along.
+
+## The big picture
+
+Ten times a second, this happens:
+
+1. The lidar measures the distance to everything around the rover.
+2. The rover works out where it is.
+3. It checks whether anything nearby is moving, and where that will be soon.
+4. It has a route to its goal, refreshed once a second.
+5. The avoidance code picks a speed and a turn rate.
+6. A safety check has the last word before the motors move.
+
+Each part is a separate program that passes messages to the others. That is what
+ROS 2 does. The avoidance code doesn't know whether the lidar is real or simulated.
+
+## 1. The simulated world
+
+**Files:** `rover_sim/course.py`, `world.py`, `rover_driver.py`, `referee.py`
+
+**Rooms.** `make_course(1000)` builds a random room. The same number always gives the
+same room, so a failure can be replayed as often as needed. Rooms with no way
+through are thrown out.
+
+**The rover.** It is 25 cm long with two driven wheels and a lidar with 500 beams. The
+simulation adds faults on purpose: lidar readings jitter by about 1.5 cm, the wheels
+slip a little, and the gyro drifts.
+
+**Knowing how far it moved.** Wheel sensors are good at distance and bad at turning,
+because slipping looks like turning. A gyro is the opposite. So distance comes from
+the wheels and turning comes from the gyro.
+
+**The referee.** It sees the true positions of everything and decides whether the rover
+crashed. The rover's own code never uses that information while driving.
+
+## 2. Where am I, and what is around me?
+
+**Tool:** SLAM Toolbox. SLAM means building a map and finding your place on it at the
+same time. It lines up each new scan with the map so far.
+
+**A bug worth remembering.** Early on, the rover drove in circles for 20 seconds. The
+log showed it moving while its map position stayed at exactly (0, 0). SLAM Toolbox
+only refreshed the time on that position after processing a new scan, so every
+program was steering with old data. One setting, `restamp_tf`, fixed it.
+
+## 3. What is moving?
+
+**File:** `rover_nav/tracking.py`
+
+1. Split the lidar points into groups wherever there is a jump. Each group is an object.
+2. Match each object to one from the previous scan, choosing the pairs that make the
+   total distance smallest.
+3. Give each object a **Kalman filter**. It predicts where the object should be,
+   compares that with what the lidar saw, and corrects itself. The result is a steady
+   position and velocity from noisy measurements.
+4. If an object is more than 6 cm from where it was about a second ago, it is moving.
+
+Step 4 used to compare speed with the filter's own uncertainty. That missed anything
+slower than about 13 cm/s, which was most of the obstacles.
+
+## 4. Choosing what to do
+
+**File:** `rover_nav/avoidance.py`. This is the part to know best.
+
+Think of a joystick. There are 136 positions: 9 speeds times 15 turn rates, plus
+"keep doing what I'm doing". For each one, the code:
+
+1. **Imagines the next 2.5 seconds**, including the time it takes to speed up or slow
+   down, and where moving obstacles will be.
+2. **Rejects it** if the rover would hit something before it could change its mind and
+   stop.
+3. **Scores it.** Lower is better:
+
+| Question | Weight |
+| --- | --- |
+| Does it leave plenty of space? | 2.0 |
+| Does it get closer to the next point on the route? | 1.0 |
+| Does it stay near the route? | 0.8 |
+| Does it face the right way? | 0.6 |
+| Is it driving backwards? | 0.5 |
+| Is it slow? | 0.3 |
+| Is it doing nothing? | 0.3 |
+
+The cheapest one wins. If all of them are rejected, it picks the one that leaves the
+most room.
+
+**Where this came from.** The first version was the classic *dynamic window approach*
+from 1997. It only considers speeds the motors can reach before the next decision,
+about 5 cm/s either way. When something came at the rover from the side, none of
+those small changes looked like an escape, so it froze and got hit. Looking at the full
+range of speeds, with realistic acceleration, fixed that. Together with noticing slow
+movers sooner (section 3), it cut collisions from 6 to 1 in the same 96 tuning rooms, in
+the quick simulator. The two changes were made at the same time, so how much each one
+helped was not measured.
+
+## 5. How much space do moving things need?
+
+**File:** `rover_nav/margins.py`
+
+The rover assumes moving things keep going the way they are going. They don't always.
+So it keeps score: "Two seconds ago I predicted this would be *here*. How wrong was I?"
+
+It sets the extra space so that 90% of its recent predictions would have been inside.
+Looking half a second ahead that is about 5 cm. Looking 2.5 seconds ahead it is about
+25 cm. This is **adaptive conformal prediction**.
+
+**What it promises:** over a long time, close to 90% of predictions fall inside the
+margin, no matter how the obstacles move.
+
+**What it does not promise:** that there will be no collisions, or that any one
+prediction is right.
+
+**Two mistakes that taught something:**
+
+- At first the margin was treated as a solid wall. The rover froze, and sometimes hit a
+  real box while avoiding space where something *might* go. Now real obstacles are a hard
+  limit and the margin is only a preference.
+- Learning the margin while driving was no better than a fixed margin of the same size,
+  when the rooms were like the ones used for tuning. Having a well-sized margin is what
+  helps. Learning should matter when conditions change, which still needs testing.
+
+## 6. The safety check
+
+**File:** `rover_nav/safety.py`
+
+Every command passes through this, whoever sent it. If something is inside the
+distance needed to stop, forward speed becomes zero. If the lidar goes quiet, the rover
+stops. It is short on purpose, so it is easy to be sure it is right.
+
+## 7. The jobs it can do
+
+**Go somewhere** (`commands.py`, `mission_node.py`). "Go to the desk, then come back"
+becomes a list of steps. Every step is checked before the rover moves. If a place
+is unknown or a name fits two places, it asks instead of guessing. A language model
+could do the translating later, but this checker would still have the last word.
+
+**Explore** (`explore.py`). A *frontier* is the border between floor it has seen and
+space it hasn't. It keeps driving to frontiers until there are none. It prefers ones that
+are close now but far from everywhere else, because coming back for those later is
+expensive. This is from a 2025 paper.
+
+**Follow a person** (`follow.py`). Near the floor, a person is two small round things that
+move. The code finds leg-sized objects, pairs them up and stays about 80 cm behind. If it
+loses them, it goes to where they were last seen. It can't tell people apart, and a
+person walking at normal speed is much faster than the rover.
+
+## 8. How it is tested
+
+- **Small tests** (`bash scripts/test.sh`) check each part by itself in about 30 seconds.
+- **A quick 2D simulator** (`fast_sim.py`) has no real physics but runs a room in a few
+  seconds. It is for tuning only.
+- **The benchmark** runs in Webots with full physics. Rooms 0 to 299 were never used
+  while building anything.
+
+**Making the comparison with Nav2 fair took real work.** The first result had Nav2 looking
+terrible, and it was wrong four times over:
+
+1. Its time limits were too strict for a busy computer, so it kept giving up.
+2. It needed a standard add-on for turning on the spot.
+3. Obstacles were moving during setup, and hit it before it had been told to go.
+4. It needs more computing power, so fewer can run side by side.
+
+One difference remains and should always be mentioned: this project's code estimates
+how obstacles are moving, and Nav2's controller only sees where they are now.
+
+## Questions to expect in an interview
+
+- Why does the rover need a gyro if it has wheel sensors?
+- What happens if an obstacle speeds up right after the rover commits to a move?
+- Why is the learned margin a preference and not a hard limit?
+- What does "90% coverage" mean, and what does it not mean?
+- Why did the first version freeze?
+- How do you know the comparison with Nav2 is fair?
+- What would break first on a real robot?
+
+Try answering each one out loud without looking. Then ask me about any that feel shaky.
