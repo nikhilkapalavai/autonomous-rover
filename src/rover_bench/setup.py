@@ -8,6 +8,7 @@ setup(
     name=package_name,
     version='0.1.0',
     packages=[package_name],
+    package_data={package_name: ['*.html']},
     data_files=[
         ('share/ament_index/resource_index/packages', [f'resource/{package_name}']),
         (f'share/{package_name}', ['package.xml']),
@@ -21,6 +22,7 @@ setup(
     license='Proprietary',
     entry_points={'console_scripts': [
         'benchmark = rover_bench.benchmark:main',
+        'dashboard = rover_bench.dashboard:main',
         'map_and_drive = rover_bench.map_and_drive:main',
         'mission_check = rover_bench.mission_check:main',
         'report = rover_bench.report:main',
