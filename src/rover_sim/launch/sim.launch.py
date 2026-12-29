@@ -61,6 +61,8 @@ def start(context):
     world_path = os.path.join(folder, 'room.wbt')
     with open(world_path, 'w') as file:
         file.write(world_file(make_course(seed, value('kind')), angled=bool(value('movie'))))
+    # An empty setting would crash the bridge, so leave it out if there is none.
+    movie = f'<movie>{value("movie")}</movie>' if value('movie') else ''
     plugins_path = os.path.join(folder, 'plugins.urdf')
     with open(plugins_path, 'w') as file:
         file.write(f'<?xml version="1.0"?><robot name="rover"><webots>'
@@ -68,7 +70,7 @@ def start(context):
                    f'<plugin type="rover_sim.referee.Referee"><seed>{seed}</seed>'
                    f'<kind>{value("kind")}</kind>'
                    f'<maxPace>{max_pace}</maxPace>'
-                   f'<movie>{value("movie")}</movie>'
+                   f'{movie}'
                    f'<truePosition>{value("true_position").lower()}</truePosition></plugin></webots></robot>')
 
     webots = WebotsLauncher(world=world_path, port=port, gui=window,
