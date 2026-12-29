@@ -46,6 +46,7 @@ class Settings:
     # Safety.
     margin: float = 0.05
     reaction_time: float = 0.3  # how long it may take to change its mind
+    delay: float = 0.15  # from the lidar measuring to the wheels responding
     comfortable_gap: float = 0.25
     sensor_range: float = 1.2  # further than it can get in the time it looks ahead
 
@@ -67,9 +68,14 @@ class Choice:
     blocked: bool = False
 
 
-def ramp(now, targets, rate, times):
-    """Value at each time when moving from now toward each target at a fixed rate."""
+def ramp(now, targets, rate, times, delay):
+    """Value at each time when moving from now toward each target at a fixed rate.
+
+    Nothing changes until the delay is over. At full speed the rover covers 4 or
+    5 cm in that time, so ignoring it makes the rover clip corners in tight gaps.
+    """
     change = targets[:, None] - now
+    times = np.maximum(times - delay, 0)
     return now + np.sign(change) * np.minimum(np.abs(change), rate * times)
 
 
@@ -78,9 +84,9 @@ def predict(speed, turn, speeds, turns, settings):
     s = settings
     times = np.arange(1, round(s.look_ahead_time / s.time_step) + 1) * s.time_step
     middle = times - s.time_step / 2
-    turning = np.cumsum(ramp(turn, turns, s.turn_accel, middle), axis=1) * s.time_step
-    moving = ramp(speed, speeds, s.accel, middle) * s.time_step
-    half_turn = ramp(turn, turns, s.turn_accel, middle) * s.time_step / 2
+    turning = np.cumsum(ramp(turn, turns, s.turn_accel, middle, s.delay), axis=1) * s.time_step
+    moving = ramp(speed, speeds, s.accel, middle, s.delay) * s.time_step
+    half_turn = ramp(turn, turns, s.turn_accel, middle, s.delay) * s.time_step / 2
     x = np.cumsum(moving * np.cos(turning - half_turn), axis=1)
     y = np.cumsum(moving * np.sin(turning - half_turn), axis=1)
     return x, y, turning
@@ -176,10 +182,10 @@ def choose_command(speed, turn, points, route, velocities=None, movers=None,
     # and stop.
     hits = gap < s.margin
     first_hit = np.where(hits.any(axis=1), (hits.argmax(axis=1) + 1) * s.time_step, np.inf)
-    committed = np.array([s.reaction_time])
-    stop_time = np.maximum(np.abs(ramp(speed, speeds, s.accel, committed)) / s.accel,
-                           np.abs(ramp(turn, turns, s.turn_accel, committed)) / s.turn_accel)[:, 0]
-    safe = first_hit > stop_time + s.reaction_time
+    committed = np.array([s.reaction_time + s.delay])
+    stop_time = np.maximum(np.abs(ramp(speed, speeds, s.accel, committed, s.delay)) / s.accel,
+                           np.abs(ramp(turn, turns, s.turn_accel, committed, s.delay)) / s.turn_accel)[:, 0]
+    safe = first_hit > stop_time + s.reaction_time + s.delay
     if not safe.any():
         # Already too close. Take whichever option keeps the most room.
         best = int(np.argmax(gap.min(axis=1) + 0.5 * gap.mean(axis=1)))

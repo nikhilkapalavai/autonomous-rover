@@ -16,7 +16,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 
-from rover_nav.avoidance import choose_command
+from rover_nav.avoidance import Settings, choose_command
 from rover_nav.margins import FIXED_MARGINS, LearnedMargins
 from rover_nav.tracking import ObjectTracker
 from rover_sim.course import KINDS, make_course
@@ -27,7 +27,7 @@ TIME_LIMIT = 120.0
 
 def drive(job):
     """Drive one room. Returns (seed, result, time, path efficiency, closest gap)."""
-    seed, kind, margin_type = job
+    seed, kind, margin_type, settings = job
     course = make_course(seed, kind)
     sim, seen = FastSim(course), SeenMap(course)
     tracker, learned = ObjectTracker(), LearnedMargins()
@@ -53,7 +53,7 @@ def drive(job):
             sim.step(0.0, 0.5)
         else:
             choice = choose_command(sim.speed, sim.turn, points, sim.to_rover(route),
-                                    velocities, moving, margins)
+                                    velocities, moving, margins, settings)
             sim.step(choice.speed, choice.turn)
         if sim.closest <= 0:
             return seed, 'collision', sim.time, 0.0, 0.0
@@ -70,10 +70,14 @@ def main():
     parser.add_argument('--kind', choices=KINDS[:2], default='busy')
     parser.add_argument('--margins', choices=['none', 'fixed', 'learned'], default='learned')
     parser.add_argument('--min-success', type=int, default=0, help='fail if fewer rooms succeed')
+    parser.add_argument('--set', nargs='*', default=[], metavar='name=value',
+                        help='try different planner settings, such as margin=0.06 delay=0')
     parser.add_argument('--workers', type=int, default=max(os.cpu_count() - 2, 1))
     options = parser.parse_args()
 
-    jobs = [(seed, options.kind, options.margins)
+    changes = {name: float(value) for name, value in (item.split('=') for item in options.set)}
+    settings = Settings(**changes)
+    jobs = [(seed, options.kind, options.margins, settings)
             for seed in range(options.first, options.first + options.count)]
     with ProcessPoolExecutor(options.workers) as pool:
         runs = list(pool.map(drive, jobs))

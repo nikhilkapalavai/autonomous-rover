@@ -45,12 +45,14 @@ def cast_rays(x, y, angles, shapes):
 
 
 class FastSim:
-    def __init__(self, course, max_accel=0.5, max_turn_accel=3.0):
+    def __init__(self, course, max_accel=0.5, max_turn_accel=3.0, delay=0.1):
         self.course = course
         self.x, self.y, self.heading = course.start
         self.speed = self.turn = 0.0
         self.time = self.distance = 0.0
         self.max_accel, self.max_turn_accel = max_accel, max_turn_accel
+        self.delay = delay  # how late each command takes effect
+        self.command = (0.0, 0.0)
         self.random = np.random.default_rng(course.seed)
         self.angles = np.linspace(-math.pi, math.pi, BEAMS, endpoint=False)
         self.closest = self.clearance()
@@ -73,7 +75,9 @@ class FastSim:
     def step(self, speed, turn, duration=0.1):
         parts = 5
         dt = duration / parts
-        for _ in range(parts):
+        late, self.command = self.command, (speed, turn)
+        for part in range(parts):
+            speed, turn = late if part * dt < self.delay - 1e-9 else self.command
             self.speed += np.clip(speed - self.speed, -self.max_accel * dt, self.max_accel * dt)
             self.turn += np.clip(turn - self.turn, -self.max_turn_accel * dt, self.max_turn_accel * dt)
             self.heading += self.turn * dt

@@ -5,7 +5,7 @@ import math
 import numpy as np
 import pytest
 
-from rover_nav.avoidance import Settings, choose_command, gaps, predict
+from rover_nav.avoidance import Choice, Settings, choose_command, gaps, predict
 
 AHEAD = np.array([(0.0, 0.0), (3.0, 0.0)])
 
@@ -19,7 +19,7 @@ def drive(points, route, seconds, velocity=(0.0, 0.0)):
     settings = Settings()
     x = y = heading = speed = turn = 0.0
     points, smallest, poses = np.asarray(points, dtype=float).reshape(-1, 2), math.inf, []
-    still = np.zeros((1, 1))
+    still, late = np.zeros((1, 1)), Choice(0.0, 0.0)
     for step in range(round(seconds / 0.1)):
         shift = np.array([[math.cos(heading), -math.sin(heading)], [math.sin(heading), math.cos(heading)]])
         seen = (points + np.array(velocity) * step * 0.1 - (x, y)) @ shift
@@ -28,8 +28,9 @@ def drive(points, route, seconds, velocity=(0.0, 0.0)):
             gap = gaps(still, still, still, seen.astype(np.float32), np.zeros_like(seen), settings)
             smallest = min(smallest, float(gap[0, 0]))
         choice = choose_command(speed, turn, seen, (route - (x, y)) @ shift, speeds)
-        speed += min(max(choice.speed - speed, -0.05), 0.05)
-        turn += min(max(choice.turn - turn, -0.3), 0.3)
+        speed += min(max(late.speed - speed, -0.05), 0.05)  # commands act one step late
+        turn += min(max(late.turn - turn, -0.3), 0.3)
+        late = choice
         heading += turn * 0.1
         x += speed * math.cos(heading) * 0.1
         y += speed * math.sin(heading) * 0.1
