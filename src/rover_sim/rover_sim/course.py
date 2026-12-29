@@ -1,0 +1,204 @@
+"""Random test rooms. The same seed always gives the same room."""
+
+import heapq
+import math
+import random
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from rover_sim.geometry import Box, Circle, ROVER_WIDTH, distance_to_shape
+
+WALL_THICKNESS = 0.1
+CELL = 0.05
+# A course counts as solvable if a 40 cm wide robot could get through.
+SOLVABLE_RADIUS = 0.20
+
+
+@dataclass(frozen=True)
+class Mover:
+    """A round obstacle that goes back and forth between two points."""
+
+    x1: float
+    y1: float
+    x2: float
+    y2: float
+    radius: float
+    speed: float
+
+    def at(self, time):
+        length = math.hypot(self.x2 - self.x1, self.y2 - self.y1)
+        travelled = (time * self.speed) % (2 * length)
+        part = min(travelled, 2 * length - travelled) / length
+        return Circle(self.x1 + part * (self.x2 - self.x1),
+                      self.y1 + part * (self.y2 - self.y1), self.radius)
+
+
+@dataclass(frozen=True)
+class Course:
+    seed: int
+    width: float
+    depth: float
+    start: tuple  # x, y, heading
+    goal: tuple  # x, y
+    shortest_path: float
+    boxes: tuple = field(default_factory=tuple)
+    circles: tuple = field(default_factory=tuple)
+    movers: tuple = field(default_factory=tuple)
+
+    def shapes(self, time=0.0):
+        return [*self.boxes, *self.circles, *(mover.at(time) for mover in self.movers)]
+
+
+class Grid:
+    """The room as a grid of squares, for finding routes."""
+
+    def __init__(self, width, depth, shapes):
+        self.columns = round(width / CELL)
+        self.rows = round(depth / CELL)
+        xs = (np.arange(self.columns) + 0.5) * CELL
+        ys = (np.arange(self.rows) + 0.5) * CELL
+        self.centres = np.stack(np.meshgrid(xs, ys, indexing='ij'), axis=-1)
+        self.gap = np.full((self.columns, self.rows), np.inf)
+        for shape in shapes:
+            self.gap = np.minimum(self.gap, distance_to_shape(self.centres, shape))
+
+    def cell(self, x, y):
+        return (min(max(int(x / CELL), 0), self.columns - 1),
+                min(max(int(y / CELL), 0), self.rows - 1))
+
+    def route(self, start, goal, radius):
+        """Shortest route for a round robot, as a list of points, or None."""
+        free = self.gap >= radius
+        start_cell, goal_cell = self.cell(*start), self.cell(*goal)
+        if not (free[start_cell] and free[goal_cell]):
+            return None
+        best = {start_cell: 0.0}
+        came_from = {}
+        queue = [(0.0, start_cell)]
+        done = set()
+        while queue:
+            _, cell = heapq.heappop(queue)
+            if cell == goal_cell:
+                break
+            if cell in done:
+                continue
+            done.add(cell)
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+                other = (cell[0] + dx, cell[1] + dy)
+                if not (0 <= other[0] < self.columns and 0 <= other[1] < self.rows):
+                    continue
+                if not free[other] or other in done:
+                    continue
+                cost = best[cell] + math.hypot(dx, dy)
+                if cost < best.get(other, math.inf):
+                    best[other] = cost
+                    came_from[other] = cell
+                    to_goal = math.hypot(goal_cell[0] - other[0], goal_cell[1] - other[1])
+                    heapq.heappush(queue, (cost + to_goal, other))
+        else:
+            return None
+        cells = [goal_cell]
+        while cells[-1] != start_cell:
+            cells.append(came_from[cells[-1]])
+        points = [tuple(self.centres[cell]) for cell in reversed(cells)]
+        points[0], points[-1] = tuple(start), tuple(goal)
+        return self._shorten(points, free)
+
+    def _shorten(self, points, free):
+        """Cut corners wherever a straight line between two points is free."""
+        result = [points[0]]
+        index = 0
+        while index < len(points) - 1:
+            further = len(points) - 1
+            while further > index + 1 and not self._line_is_free(points[index], points[further], free):
+                further -= 1
+            result.append(points[further])
+            index = further
+        return result
+
+    def _line_is_free(self, a, b, free):
+        count = max(int(math.dist(a, b) / (CELL / 2)), 1) + 1
+        line = np.linspace(a, b, count)
+        columns = np.clip((line[:, 0] / CELL).astype(int), 0, self.columns - 1)
+        rows = np.clip((line[:, 1] / CELL).astype(int), 0, self.rows - 1)
+        return bool(free[columns, rows].all())
+
+
+def route_length(points):
+    return sum(math.dist(a, b) for a, b in zip(points, points[1:]))
+
+
+def outer_walls(width, depth):
+    t = WALL_THICKNESS
+    return [
+        Box(width / 2, -t / 2, width + 2 * t, t),
+        Box(width / 2, depth + t / 2, width + 2 * t, t),
+        Box(-t / 2, depth / 2, t, depth),
+        Box(width + t / 2, depth / 2, t, depth),
+    ]
+
+
+def _try_course(rng, seed):
+    width, depth = rng.uniform(6.0, 8.0), rng.uniform(5.0, 7.0)
+    boxes = outer_walls(width, depth)
+    for _ in range(rng.randint(0, 2)):
+        reach = rng.uniform(0.35, 0.6)
+        if rng.random() < 0.5:
+            length, x = reach * depth, rng.uniform(0.3, 0.7) * width
+            y = length / 2 if rng.random() < 0.5 else depth - length / 2
+            boxes.append(Box(x, y, WALL_THICKNESS, length))
+        else:
+            length, y = reach * width, rng.uniform(0.3, 0.7) * depth
+            x = length / 2 if rng.random() < 0.5 else width - length / 2
+            boxes.append(Box(x, y, length, WALL_THICKNESS))
+
+    circles = []
+    for _ in range(rng.randint(8, 14)):
+        x, y = rng.uniform(0.3, width - 0.3), rng.uniform(0.3, depth - 0.3)
+        if rng.random() < 0.6:
+            boxes.append(Box(x, y, rng.uniform(0.15, 0.7), rng.uniform(0.15, 0.5),
+                             rng.uniform(0, math.pi)))
+        else:
+            circles.append(Circle(x, y, rng.uniform(0.08, 0.3)))
+
+    grid = Grid(width, depth, boxes + circles)
+
+    def random_spot(gap):
+        spots = np.argwhere(grid.gap >= gap)
+        if len(spots) == 0:
+            return None
+        return tuple(float(v) for v in grid.centres[tuple(spots[rng.randrange(len(spots))])])
+
+    start, goal = random_spot(0.4), random_spot(0.4)
+    if start is None or goal is None or math.dist(start, goal) < 4.0:
+        return None
+    if grid.route(start, goal, SOLVABLE_RADIUS) is None:
+        return None
+    shortest = grid.route(start, goal, ROVER_WIDTH / 2)
+
+    movers = []
+    for _ in range(rng.randint(0, 2)):
+        for _ in range(30):
+            radius = rng.uniform(0.1, 0.2)
+            a, b = random_spot(radius + 0.05), random_spot(radius + 0.05)
+            if a is None or b is None or not 1.0 <= math.dist(a, b) <= 2.5:
+                continue
+            line = np.linspace(a, b, 40)
+            if min(np.hypot(*(line - end).T).min() for end in (start, goal)) < 0.8:
+                continue
+            if all(grid.gap[grid.cell(*point)] >= radius for point in line):
+                movers.append(Mover(*a, *b, radius, rng.uniform(0.05, 0.12)))
+                break
+
+    return Course(seed, width, depth, (*start, rng.uniform(-math.pi, math.pi)), goal,
+                  route_length(shortest), tuple(boxes), tuple(circles), tuple(movers))
+
+
+def make_course(seed):
+    """Build the room for a seed, skipping layouts that have no route."""
+    rng = random.Random(seed)
+    while True:
+        course = _try_course(rng, seed)
+        if course is not None:
+            return course

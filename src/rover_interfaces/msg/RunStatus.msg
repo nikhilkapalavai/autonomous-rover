@@ -1,0 +1,12 @@
+# What the referee sees during a run. These are true values from the simulator,
+# for scoring only. The rover's own code must not use them.
+int32 seed
+float64 time               # seconds since the course was loaded
+float64 x
+float64 y
+float64 heading
+float64 distance_to_goal
+float64 distance_driven
+float64 clearance          # gap to the nearest obstacle now
+float64 closest_approach   # smallest gap so far
+bool collided
