@@ -3,8 +3,8 @@
     /command  ->  a sentence, such as "go to the desk, then come back"
     /say      ->  what the rover answers
 
-It turns each sentence into checked steps (commands.py) and runs them one at a
-time. The driving itself is done by the navigator.
+It turns each sentence into checked steps, asking if it isn't sure what you meant
+(dialogue.py), and runs them one at a time. The driving itself is done by the navigator.
 """
 
 import json
@@ -21,7 +21,8 @@ from rclpy.time import Time
 from std_msgs.msg import Bool, Empty, String
 from tf2_ros import Buffer, TransformException, TransformListener
 
-from rover_nav.commands import HOME, Problem, understand
+from rover_nav.commands import HOME
+from rover_nav.dialogue import Dialogue
 from rover_nav.explore import FREE, UNKNOWN, WALL, RoomToExplore, next_place
 from rover_nav.navigator_node import pose_of
 
@@ -38,6 +39,7 @@ class MissionNode(Node):
             with open(self.places_file) as file:
                 self.places = {name: tuple(point) for name, point in json.load(file).items()}
 
+        self.dialogue = Dialogue()
         self.steps = []
         self.current = None
         self.started = 0.0
@@ -68,12 +70,12 @@ class MissionNode(Node):
             self.arrived = True
 
     def on_command(self, message):
-        steps = understand(message.data, self.places)
-        if isinstance(steps, Problem):
-            self.say(steps.message)
-            return
-        self.stop_moving()  # a new command replaces the old one
-        self.steps = list(steps)
+        reply = self.dialogue.hear(message.data, self.places)
+        if reply.say:
+            self.say(reply.say)
+        if reply.steps:
+            self.stop_moving()  # a new command replaces the old one
+            self.steps = list(reply.steps)
 
     # --- helpers ---
 

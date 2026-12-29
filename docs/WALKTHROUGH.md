@@ -133,9 +133,23 @@ stops. It is short on purpose, so it is easy to be sure it is right.
 ## 7. The jobs it can do
 
 **Go somewhere** (`commands.py`, `mission_node.py`). "Go to the desk, then come back"
-becomes a list of steps. Every step is checked before the rover moves. If a place
-is unknown or a name fits two places, it asks instead of guessing. A language model
-could do the translating later, but this checker would still have the last word.
+becomes a list of steps. Every step is checked before the rover moves.
+
+**Knowing when to ask** (`meaning.py`, `dialogue.py`). People don't always use the exact
+phrases it knows. For anything else, a small model gives every possible meaning a
+probability, and the rover keeps the plausible ones. If one is left, it does it. If
+several are left, it asks. If none are, it says so.
+
+How plausible is "enough" comes from the same idea as the safety margins: conformal
+prediction. On sentences set aside for this, the right meaning has to survive 90% of the
+time. On 2,000 test sentences built from patterns the model had never seen, it survived
+90.0% of the time. The rover did the wrong thing on 0.1% of them, against 7.6% if it had
+always taken its best guess. The price is that it asked a question on 48% of them.
+Most everyday phrases never get that far, because the exact rules understand them.
+
+So one idea runs through the whole project: **the rover measures how unsure it is, and
+gets more careful when it should.** The test sentences were written by the same person
+as the training ones, so real users could be harder to understand.
 
 **Explore** (`explore.py`). A *frontier* is the border between floor it has seen and
 space it hasn't. It keeps driving to frontiers until there are none. It prefers ones that
