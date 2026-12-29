@@ -28,5 +28,5 @@ The full table is in [round1/table.md](round1/table.md).
   between the lidar measuring and the wheels responding, which is 3 to 5 cm of driving.
 - Some routes went through gaps too tight for either controller.
 
-Both are fixed in round 2, which uses new rooms. Testing a fix on the rooms that revealed
-the problem would not be fair.
+Round 2 has a change for each of these, and uses new rooms to find out whether they help.
+Testing a change on the rooms that revealed the problem would not be fair.

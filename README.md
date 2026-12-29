@@ -5,8 +5,7 @@ without hitting anything. It is built in simulation first, then as real hardware
 
 ## Status
 
-Everything below works in simulation. The full comparison with Nav2 is running, and
-its results will be added here.
+Everything below works in simulation. The real rover has not been built yet.
 
 - **Goes where you tell it:** "go to the desk, wait 5 seconds, then come back"
 - **Explores and maps** a room it has never seen
@@ -14,6 +13,21 @@ its results will be added here.
 - **Avoids obstacles**, including ones that turn, stop and start
 
 [How it works](docs/WALKTHROUGH.md) explains every part.
+
+## Results so far
+
+Rooms where the rover reached the goal without hitting anything, on rooms never used
+while building it:
+
+| | 300 busy rooms | 100 normal rooms |
+| --- | --- | --- |
+| My planner, with learned margins | 98.0% | 97% |
+| Nav2 (its MPPI controller) | 92.7% | 98% |
+
+My planner estimates how obstacles are moving and this Nav2 setup does not, which is
+probably most of the difference in busy rooms. The learned margins did not measurably
+help. A second round, on 300 new rooms, is running.
+[Full results and what went wrong](docs/results/README.md).
 
 ## Try it
 
