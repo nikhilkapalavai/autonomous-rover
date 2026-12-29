@@ -6,7 +6,7 @@ import matplotlib
 matplotlib.use('Agg')
 from matplotlib import patches  # noqa: E402
 
-from rover_sim.course import Walker  # noqa: E402
+from rover_sim.course import Leg, Walker  # noqa: E402
 from rover_sim.geometry import Circle, corners  # noqa: E402
 
 OBSTACLE = '#c9c7c0'
@@ -20,6 +20,8 @@ def draw_course(axes, course):
         else:
             axes.add_patch(patches.Polygon(corners(shape), color=OBSTACLE, lw=0))
     for mover in course.movers:
+        if isinstance(mover, Leg):
+            continue
         if isinstance(mover, Walker):
             axes.plot([p[1] for p in mover.path], [p[2] for p in mover.path], color=MOVER, lw=0.8, ls=':')
             spot = mover.at(0)

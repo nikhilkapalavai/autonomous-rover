@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Starts the simulator and navigation, runs one program from rover_bench, then
 # closes everything. Several can run at once if each has its own number.
-# Webots runs hidden. Set WINDOW=true to watch, and MAX_PACE to change the speed.
+# Webots runs hidden. Set WINDOW=true to watch, MAX_PACE to change the
+# speed, and MARGINS to none, fixed or learned.
 # Usage: bash scripts/run_bench.sh <number> <custom|nav2> <program> [options]
 # Example: bash scripts/run_bench.sh 1 custom map_and_drive --seed 1002
 set -eo pipefail
@@ -43,6 +44,7 @@ setsid ros2 launch rover_sim sim.launch.py port:="$port" \
   true_position:="$true_position" window:="${WINDOW:-false}" max_pace:="${MAX_PACE:-3}" > "$logs/sim.log" 2>&1 &
 sim=$!
 setsid ros2 launch rover_nav nav.launch.py controller:="$controller" mapping:="$mapping" \
+  margins:="${MARGINS:-learned}" \
   decision_log:="$logs/decisions.jsonl" > "$logs/nav.log" 2>&1 &
 nav=$!
 cleanup() {
@@ -59,4 +61,5 @@ stop_screen() { [ -z "$screen_pid" ] || kill "$screen_pid" 2>/dev/null || true; 
 trap "cleanup; stop_screen" EXIT
 trap "exit 130" INT TERM
 
-ros2 run rover_bench "$program" --controller "$controller" "$@"
+ros2 run rover_bench "$program" --controller "$controller" \
+  $([ "$program" = benchmark ] && echo "--margins ${MARGINS:-learned}") "$@"

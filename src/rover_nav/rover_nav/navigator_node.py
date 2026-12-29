@@ -4,8 +4,12 @@
     /scan, /odom  ->  what is around the rover and how it is moving
     Nav2's planner  ->  a route, updated once a second
     /cmd_vel_raw  ->  the chosen speed and turn, ten times a second
+    /follow  ->  true = follow the person in front, false = stop following
+    /nav_state  ->  "arrived" on reaching a goal; "following", "hidden" or "lost"
+                    while following someone
 
-Send an empty message on /cancel_goal to stop.
+Send an empty message on /cancel_goal to stop, or on /forget_movers to clear what
+it has learned about moving obstacles.
 
 Set the parameter decision_log to a file name to record every decision, which
 helps explain why the rover did something.
@@ -23,12 +27,14 @@ from rclpy.action import ActionClient
 from rclpy.node import Node
 from rclpy.time import Time
 from sensor_msgs.msg import LaserScan
-from std_msgs.msg import Empty
+from std_msgs.msg import Bool, Empty, String
 from tf2_ros import Buffer, TransformException, TransformListener
 
 from rover_nav.avoidance import choose_command
-from rover_nav.motion import MotionTracker
+from rover_nav.follow import Follower, find_people
+from rover_nav.margins import FIXED_MARGINS, LearnedMargins
 from rover_nav.scan import scan_to_points
+from rover_nav.tracking import ObjectTracker
 
 
 def pose_of(transform):
@@ -60,12 +66,17 @@ class NavigatorNode(Node):
         log = self.declare_parameter('decision_log', '').value
         self.decision_log = open(log, 'w') if log else None
 
+        self.follower = None  # set while following someone
+        self.people = None
+        self.last_state = None
         self.goal = None
         self.route = None
         self.planning = False
         self.plan_time = -math.inf
         self.speed = self.turn = 0.0
-        self.tracker = MotionTracker()
+        self.margin_type = self.declare_parameter('margins', 'learned').value
+        self.tracker = ObjectTracker()
+        self.margins = LearnedMargins()
         self.progress = None  # (time, x, y) when the rover last got somewhere new
         self.escape_until = -math.inf
         self.escape_point = None
@@ -74,28 +85,48 @@ class NavigatorNode(Node):
         self.tf_listener = TransformListener(self.tf_buffer, self)
         self.planner = ActionClient(self, ComputePathToPose, 'compute_path_to_pose')
         self.publisher = self.create_publisher(TwistStamped, 'cmd_vel_raw', 1)
+        self.state_publisher = self.create_publisher(String, 'nav_state', 10)
         self.create_subscription(PoseStamped, 'goal_pose', self.on_goal, 1)
+        self.create_subscription(Bool, 'follow', self.on_follow, 1)
         self.create_subscription(Empty, 'cancel_goal', lambda _: self.finish('Goal cancelled'), 1)
+        self.create_subscription(Empty, 'forget_movers', lambda _: self.forget(), 1)
         self.create_subscription(Odometry, 'odom', self.on_odometry, 5)
         self.create_subscription(LaserScan, 'scan', self.on_scan, 1)
 
+    def on_follow(self, message):
+        if message.data and self.follower is None:
+            self.follower, self.people = Follower(), ObjectTracker(find_people)
+        elif not message.data and self.follower is not None:
+            self.finish('Stopped following')
+        self.goal = self.route = None
+
+    def announce(self, state):
+        if state != self.last_state or state == 'arrived':
+            self.state_publisher.publish(String(data=state))
+        self.last_state = state
+
     def on_goal(self, message):
+        self.follower = None
         self.goal = message
         self.route = None
         self.planning = False
         self.plan_time = -math.inf
         self.progress = None
         self.escape_until = -math.inf
-        self.tracker = MotionTracker()
+
+    def forget(self):
+        """Clear everything learned about moving obstacles."""
+        self.tracker = ObjectTracker()
+        self.margins.forget()
 
     def on_odometry(self, message):
         self.speed = message.twist.twist.linear.x
         self.turn = message.twist.twist.angular.z
 
     def finish(self, reason):
-        if self.goal is not None:
+        if self.goal is not None or self.follower is not None:
             self.get_logger().info(reason)
-        self.goal = self.route = None
+        self.goal = self.route = self.follower = None
         self.drive(0.0, 0.0)
 
     def drive(self, speed, turn):
@@ -106,7 +137,7 @@ class NavigatorNode(Node):
         self.publisher.publish(command)
 
     def on_scan(self, message):
-        if self.goal is None:
+        if self.goal is None and self.follower is None:
             return
         try:
             on_map = pose_of(self.tf_buffer.lookup_transform('map', 'base_link', Time()))
@@ -114,25 +145,40 @@ class NavigatorNode(Node):
         except TransformException:
             return
         now = self.get_clock().now().nanoseconds / 1e9
-        goal = self.goal.pose.position
-        if math.dist(on_map[:2], (goal.x, goal.y)) < self.goal_tolerance:
-            self.finish('Reached the goal')
-            return
-
-        if now - self.plan_time >= 1.0:
+        points = scan_to_points(message)
+        if self.follower is not None:
+            self.choose_follow_goal(points, on_map, now)
+        else:
+            goal = self.goal.pose.position
+            if math.dist(on_map[:2], (goal.x, goal.y)) < self.goal_tolerance:
+                self.finish('Reached the goal')
+                self.announce('arrived')
+                return
+        if self.goal is not None and now - self.plan_time >= (0.5 if self.follower else 1.0):
             self.request_route(now)
 
-        points = scan_to_points(message)
-        velocities = self.tracker.velocities(to_outer(points, in_odom), now)
+        velocities, movers = np.zeros_like(points), np.zeros(len(points), dtype=bool)
+        self.tracker.update(to_outer(points, in_odom), now)
+        moving = self.tracker.movers()
+        for track in moving:
+            velocities[track.points] = track.velocity
+            movers[track.points] = True
         velocities = to_rover(velocities, (0.0, 0.0, in_odom[2]))
+        margins = {'learned': self.margins.update(moving, now),
+                   'fixed': FIXED_MARGINS,
+                   'none': None}[self.margin_type]
 
-        route = self.escape_route(points, on_map, now)
-        if route is None:
-            if self.route is None:
-                self.drive(0.0, 0.0)
-                return
-            route = to_rover(self.route, on_map)
-        choice = choose_command(self.speed, self.turn, points, route, velocities)
+        if self.goal is None:  # close enough to the person
+            # Stay here, but still get out of the way of anything coming.
+            route = np.zeros((2, 2))
+        else:
+            route = self.escape_route(points, on_map, now)
+            if route is None:
+                if self.route is None:
+                    self.drive(0.0, 0.0)
+                    return
+                route = to_rover(self.route, on_map)
+        choice = choose_command(self.speed, self.turn, points, route, velocities, movers, margins)
         self.drive(choice.speed, choice.turn)
         if self.decision_log:
             delay = now - Time.from_msg(message.header.stamp).nanoseconds / 1e9
@@ -144,6 +190,20 @@ class NavigatorNode(Node):
                 'blocked': choice.blocked, 'escaping': now < self.escape_until,
                 'route': np.round(np.asarray(route)[:40:5], 2).tolist()}) + '\n')
             self.decision_log.flush()
+
+    def choose_follow_goal(self, points, on_map, now):
+        self.people.update(to_outer(points, on_map), now)
+        place = self.follower.update(self.people.tracks, on_map, now)
+        self.announce(self.follower.state)
+        if place is None:
+            self.goal = self.route = None
+            self.progress = None
+            return
+        goal = PoseStamped()
+        goal.header.frame_id = 'map'
+        goal.pose.position.x, goal.pose.position.y = (float(v) for v in place)
+        goal.pose.orientation.w = 1.0
+        self.goal = goal
 
     def escape_route(self, points, on_map, now):
         """If the rover hasn't moved for a while, head for the most open space."""
@@ -185,7 +245,8 @@ class NavigatorNode(Node):
         def on_route(future):
             self.planning = False
             poses = future.result().result.path.poses
-            if self.goal is goal and len(poses) >= 2:
+            same_job = self.goal is goal or (self.follower is not None and self.goal is not None)
+            if same_job and len(poses) >= 2:
                 self.route = [(p.pose.position.x, p.pose.position.y) for p in poses]
 
         self.planner.send_goal_async(request).add_done_callback(on_accepted)

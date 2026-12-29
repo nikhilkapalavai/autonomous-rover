@@ -60,7 +60,7 @@ class Referee:
         self.last_position = None
 
     def on_load_course(self, request, response):
-        course = make_course(request.seed, request.busy)
+        course = make_course(request.seed, request.kind or 'normal')
         while self.course_objects.getCount():
             self.course_objects.removeMF(0)
         self.course_objects.importMFNodeFromString(0, world.course_nodes(course))

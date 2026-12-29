@@ -22,6 +22,7 @@ setup(
     entry_points={'console_scripts': [
         'benchmark = rover_bench.benchmark:main',
         'map_and_drive = rover_bench.map_and_drive:main',
+        'mission_check = rover_bench.mission_check:main',
         'report = rover_bench.report:main',
         'wander_check = rover_bench.wander_check:main',
     ]},

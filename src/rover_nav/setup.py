@@ -21,6 +21,7 @@ setup(
     description='Obstacle avoidance and navigation for the rover.',
     license='Proprietary',
     entry_points={'console_scripts': [
+        'mission = rover_nav.mission_node:main',
         'navigator = rover_nav.navigator_node:main',
         'safety = rover_nav.safety_node:main',
         'wander = rover_nav.wander_node:main',

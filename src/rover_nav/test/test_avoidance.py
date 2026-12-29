@@ -28,7 +28,8 @@ def drive(points, route, seconds, velocity=(0.0, 0.0)):
             gap = gaps(still, still, still, seen.astype(np.float32), np.zeros_like(seen), settings)
             smallest = min(smallest, float(gap[0, 0]))
         choice = choose_command(speed, turn, seen, (route - (x, y)) @ shift, speeds)
-        speed, turn = choice.speed, choice.turn
+        speed += min(max(choice.speed - speed, -0.05), 0.05)
+        turn += min(max(choice.turn - turn, -0.3), 0.3)
         heading += turn * 0.1
         x += speed * math.cos(heading) * 0.1
         y += speed * math.sin(heading) * 0.1
@@ -68,24 +69,58 @@ def test_backs_away_from_something_driving_at_it(side):
     assert smallest > 0.02
 
 
-def test_never_picks_a_command_it_cannot_stop_from():
+def test_gets_out_of_the_way_of_something_coming_from_the_side():
+    """The case that made the first version freeze."""
+    angles = np.linspace(0, 2 * math.pi, 40)
+    cart = 0.15 * np.stack([np.cos(angles), np.sin(angles)], axis=-1) + (0.0, 0.9)
+    _, smallest = drive(cart, np.array([(0, 0), (0.05, 0)]), 14, velocity=(0, -0.12))
+    assert smallest > 0.02
+
+
+def test_can_always_stop_in_time():
+    """Whatever it picks, braking a moment later must still avoid the obstacles."""
     settings = Settings()
     random = np.random.default_rng(0)
+    checked = 0
     for _ in range(300):
         points = random.uniform(-1.5, 1.5, (60, 2))
         speed, turn = random.uniform(-0.2, 0.3), random.uniform(-1.5, 1.5)
         choice = choose_command(speed, turn, points, AHEAD)
         if choice.blocked:
             continue
-        x, y, heading = predict(np.array([choice.speed]), np.array([choice.turn]), settings)
-        gap = gaps(x, y, heading, points.astype(np.float32), np.zeros((60, 2)), settings)[0]
-        stop_time = max(abs(choice.speed) / settings.accel, abs(choice.turn) / settings.turn_accel)
-        steps = int(stop_time / settings.time_step)
+        checked += 1
+        path = predict(speed, turn, np.array([choice.speed]), np.array([choice.turn]), settings)
+        gap = gaps(*path, points.astype(np.float32), np.zeros((60, 2)), settings)[0]
+        speed_then = speed + min(max(choice.speed - speed, -0.15), 0.15)
+        steps = int((abs(speed_then) / settings.accel + settings.reaction_time) / settings.time_step)
         assert (gap[:steps] >= settings.margin).all()
+    assert checked > 50
 
 
-def test_respects_the_motor_limits():
+def test_respects_the_speed_limits():
     settings = Settings()
-    choice = choose_command(0.1, 0.0, [], AHEAD)
-    assert abs(choice.speed - 0.1) <= settings.accel * settings.decision_time + 1e-6
-    assert abs(choice.turn) <= settings.turn_accel * settings.decision_time + 1e-6
+    for route in (AHEAD, -AHEAD):
+        choice = choose_command(0.1, 0.0, [], route)
+        assert -settings.max_reverse <= choice.speed <= settings.max_speed + 1e-9
+        assert abs(choice.turn) <= settings.max_turn + 1e-9
+
+
+def test_extra_space_makes_the_rover_pass_movers_more_widely():
+    """Beside the route is something that may move. More doubt should mean more room."""
+    cart = np.stack([np.linspace(0.6, 0.9, 20), np.full(20, 0.25)], axis=-1)
+    movers = np.ones(20, dtype=bool)
+    bold = choose_command(0.25, 0.0, cart, AHEAD, None, movers, np.zeros(25))
+    careful = choose_command(0.25, 0.0, cart, AHEAD, None, movers, np.full(25, 0.2))
+    assert careful.turn < bold.turn or careful.speed < bold.speed
+
+
+def test_extra_space_never_pushes_the_rover_into_a_real_obstacle():
+    cart = np.stack([np.linspace(0.2, 0.6, 20), np.full(20, 0.28)], axis=-1)
+    shelf = np.stack([np.linspace(-0.3, 1.0, 60), np.full(60, -0.17)], axis=-1)
+    points = np.concatenate([cart, shelf])
+    movers = np.arange(80) < 20
+    settings, speed, turn = Settings(), 0.2, 0.0
+    choice = choose_command(speed, turn, points, AHEAD, None, movers, np.full(25, 0.35))
+    path = predict(speed, turn, np.array([choice.speed]), np.array([choice.turn]), settings)
+    gap = gaps(*path, points.astype(np.float32), np.zeros((80, 2)), settings)[0]
+    assert gap[:4].min() > 0

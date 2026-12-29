@@ -55,7 +55,7 @@ def test_lidar_rays_measure_the_right_distance():
 
 @pytest.mark.parametrize('seed', SEEDS)
 def test_walkers_avoid_fixed_obstacles_and_the_goal(seed):
-    course = make_course(seed, busy=True)
+    course = make_course(seed, 'busy')
     assert course.boxes == make_course(seed).boxes
     assert 1 <= len(course.movers) <= 4
     for walker in course.movers:

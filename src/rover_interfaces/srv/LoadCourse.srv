@@ -1,6 +1,6 @@
 # Puts the rover at the start of a new course.
 int32 seed
-bool busy  # use the version of the room with wandering obstacles
+string kind  # normal, busy or follow; see make_course in rover_sim/course.py
 ---
 float64 width
 float64 depth

@@ -5,6 +5,9 @@
 mapping     true = build a map and find the rover on it; false = the simulator
             supplies the position (start it with true_position:=true)
 controller  custom = this project's avoidance code, nav2 = Nav2's MPPI controller
+margins     extra space for moving obstacles: none, fixed or learned
+places_file   file for remembering named places between runs
+explore_rule  how to choose where to look next: nearest or advantage
 decision_log  file to record every decision in, for working out what went wrong
 Everything else, including the route planner and the safety stop, is shared.
 """
@@ -40,6 +43,9 @@ def generate_launch_description():
         DeclareLaunchArgument('controller', default_value='custom'),
         DeclareLaunchArgument('mapping', default_value='true'),
         DeclareLaunchArgument('decision_log', default_value=''),
+        DeclareLaunchArgument('margins', default_value='learned'),
+        DeclareLaunchArgument('places_file', default_value=''),
+        DeclareLaunchArgument('explore_rule', default_value='advantage'),
         SetParameter('use_sim_time', True),
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(os.path.join(
@@ -50,7 +56,11 @@ def generate_launch_description():
         nav2_node('nav2_planner', 'planner_server'),
 
         Node(package='rover_nav', executable='navigator', output='screen', condition=custom,
-             parameters=[{'decision_log': LaunchConfiguration('decision_log')}]),
+             parameters=[{'decision_log': LaunchConfiguration('decision_log'),
+                          'margins': LaunchConfiguration('margins')}]),
+        Node(package='rover_nav', executable='mission', output='screen', condition=custom,
+             parameters=[{'places_file': LaunchConfiguration('places_file'),
+                          'explore_rule': LaunchConfiguration('explore_rule')}]),
         manager('lifecycle_manager', ['planner_server'], custom),
 
         nav2_node('nav2_controller', 'controller_server', nav2, remappings=raw),

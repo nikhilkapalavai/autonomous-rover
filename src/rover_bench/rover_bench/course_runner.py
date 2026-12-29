@@ -36,6 +36,7 @@ class CourseRunner(Node):
         self.create_subscription(RunStatus, 'run_status', self.on_status, 10)
         self.goal_publisher = self.create_publisher(PoseStamped, 'goal_pose', 1)
         self.cancel_publisher = self.create_publisher(Empty, 'cancel_goal', 1)
+        self.forget_publisher = self.create_publisher(Empty, 'forget_movers', 1)
         self.load_client = self.create_client(LoadCourse, 'load_course')
         self.reset_client = self.create_client(Reset, 'slam_toolbox/reset')
         costmaps = ['global_costmap'] + (['local_costmap'] if controller == 'nav2' else [])
@@ -87,12 +88,13 @@ class CourseRunner(Node):
 
     # --- running a course ---
 
-    def load(self, seed, busy=False):
+    def load(self, seed, kind='normal'):
         """Start a course with an empty map. Returns the course details."""
         loads = self.next_status().load_number
-        course = self.call(self.load_client, LoadCourse.Request(seed=seed, busy=busy))
+        course = self.call(self.load_client, LoadCourse.Request(seed=seed, kind=kind))
         while self.next_status().load_number == loads:
             pass
+        self.forget_publisher.publish(Empty())  # start every course the same way
         self.wait(0.5)
         if self.mapping:
             self.call(self.reset_client, Reset.Request())

@@ -29,7 +29,9 @@ def main():
     parser.add_argument('--controller', choices=['custom', 'nav2'], required=True)
     parser.add_argument('--seeds', required=True, help='such as 0-99 or 3,8,20-29')
     parser.add_argument('--out', required=True)
-    parser.add_argument('--busy', action='store_true', help='use rooms with wandering obstacles')
+    parser.add_argument('--margins', choices=['none', 'fixed', 'learned'], default='learned',
+                        help='extra space for moving obstacles, custom controller only')
+    parser.add_argument('--kind', choices=['normal', 'busy'], default='normal')
     options = parser.parse_args(rclpy.utilities.remove_ros_args(sys.argv)[1:])
 
     done = set()
@@ -45,11 +47,12 @@ def main():
         for seed in parse_seeds(options.seeds):
             if seed in done:
                 continue
-            course = runner.load(seed, options.busy)
+            course = runner.load(seed, options.kind)
             started = time.monotonic()
             run = runner.drive_to(course.goal_x, course.goal_y)
             pace = run['time'] / (time.monotonic() - started)
-            run = {'seed': seed, 'controller': options.controller, 'busy': options.busy,
+            run = {'seed': seed, 'controller': options.controller, 'kind': options.kind,
+                   'margins': options.margins if options.controller == 'custom' else None,
                    'shortest_path': round(course.shortest_path, 3), **run}
             with open(options.out, 'a') as file:
                 file.write(json.dumps(run) + '\n')

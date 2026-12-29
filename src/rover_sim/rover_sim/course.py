@@ -1,5 +1,6 @@
 """Random test rooms. The same seed always gives the same room."""
 
+import bisect
 import heapq
 import math
 import random
@@ -45,9 +46,44 @@ class Walker:
     radius: float
 
     def at(self, time):
-        times = [point[0] for point in self.path]
-        return Circle(float(np.interp(time, times, [point[1] for point in self.path])),
-                      float(np.interp(time, times, [point[2] for point in self.path])), self.radius)
+        later = min(max(bisect.bisect_right(self.path, (time, math.inf)), 1), len(self.path) - 1)
+        (time1, x1, y1), (time2, x2, y2) = self.path[later - 1], self.path[later]
+        part = min(max((time - time1) / (time2 - time1), 0.0), 1.0)
+        return Circle(x1 + part * (x2 - x1), y1 + part * (y2 - y1), self.radius)
+
+    def distance(self, time):
+        """How far it has walked by a certain time."""
+        total = 0.0
+        for (time1, x1, y1), (time2, x2, y2) in zip(self.path, self.path[1:]):
+            if time <= time1:
+                break
+            total += math.hypot(x2 - x1, y2 - y1) * min((time - time1) / (time2 - time1), 1.0)
+        return total
+
+
+@dataclass(frozen=True)
+class Leg:
+    """One lower leg of a person walking along a path."""
+
+    walk: Walker
+    side: int  # 1 = left, -1 = right
+
+    STEP_LENGTH = 0.45
+    radius = 0.055
+
+    def at(self, time):
+        body, soon = self.walk.at(time), self.walk.at(time + 0.4)
+        before = self.walk.at(time - 0.4)
+        dx, dy = soon.x - before.x, soon.y - before.y
+        moving = math.hypot(dx, dy)
+        heading = math.atan2(dy, dx) if moving > 1e-6 else 0.0
+        swing = 0.0
+        if moving > 1e-3:
+            stride = self.walk.distance(time) / self.STEP_LENGTH * math.pi
+            swing = 0.14 * min(moving / 0.08, 1.0) * math.sin(stride) * self.side
+        cos, sin = math.cos(heading), math.sin(heading)
+        return Circle(body.x + swing * cos - 0.09 * self.side * sin,
+                      body.y + swing * sin + 0.09 * self.side * cos, self.radius)
 
 
 @dataclass(frozen=True)
@@ -250,19 +286,58 @@ def _make_walker(rng, grid, start, goal):
     return Walker(tuple(path), radius)
 
 
-def make_course(seed, busy=False):
+def _make_person(rng, grid, start):
+    """Someone strolling from place to place, starting in front of the rover."""
+    here = None
+    for turn in np.linspace(0, math.pi, 13):
+        for angle in (start[2] + turn, start[2] - turn):
+            spot = (start[0] + 0.9 * math.cos(angle), start[1] + 0.9 * math.sin(angle))
+            if here is None and grid.route(start[:2], spot, 0.25):
+                here, facing = spot, angle
+    if here is None:
+        return None
+    spots = np.argwhere(grid.gap >= 0.35)
+    time, path = 3.0, [(0.0, *here), (3.0, *here)]
+    while time < WALK_TIME:
+        there = tuple(float(v) for v in grid.centres[tuple(spots[rng.randrange(len(spots))])])
+        route = grid.route(here, there, 0.3) or grid.route(here, there, 0.22)
+        if route is None or math.dist(here, there) < 1.5:
+            continue
+        for a, b in zip(route, route[1:]):
+            if math.dist(a, b) > 1e-6:
+                time += math.dist(a, b) / rng.uniform(0.15, 0.24)
+                path.append((time, *b))
+        here = there
+        if rng.random() < 0.5:
+            time += rng.uniform(1.0, 4.0)
+            path.append((time, *here))
+    return Walker(tuple(path), 0.15), facing
+
+
+KINDS = ('normal', 'busy', 'follow')
+
+
+def make_course(seed, kind='normal'):
     """Build the room for a seed, skipping layouts that have no route.
 
-    A busy course is the same room with 2 to 4 walkers instead of movers.
+    normal: 0 to 2 obstacles that move back and forth.
+    busy: the same room with 2 to 4 walkers instead.
+    follow: the same room with a person to follow, who starts in front of the rover.
     """
+    if kind not in KINDS:
+        raise ValueError(f'Unknown kind of course: {kind}')
     rng = random.Random(seed)
     course = None
     while course is None:
         course = _try_course(rng, seed)
-    if not busy:
+    if kind == 'normal':
         return course
-    rng = random.Random(f'busy {seed}')
+    rng = random.Random(f'{kind} {seed}')
     grid = Grid(course.width, course.depth, [*course.boxes, *course.circles])
+    if kind == 'follow':
+        person, facing = _make_person(rng, grid, course.start)
+        return replace(course, start=(*course.start[:2], facing),
+                       movers=(Leg(person, 1), Leg(person, -1)))
     walkers = [_make_walker(rng, grid, course.start[:2], course.goal)
                for _ in range(rng.randint(2, 4))]
     return replace(course, movers=tuple(walker for walker in walkers if walker is not None))

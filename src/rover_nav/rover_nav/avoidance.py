@@ -1,13 +1,20 @@
-"""Obstacle avoidance using the dynamic window approach.
+"""Obstacle avoidance by imagining what each option would lead to.
 
 Ten times a second, choose_command() answers one question: given how fast the
 rover is moving, where the lidar sees obstacles, and the route it should follow,
-what speed and turn rate should it use next?
+what speed and turn rate should it aim for next?
 
-    1. List the speeds and turns the motors can reach before the next decision.
-    2. Predict the curve the rover would drive for each one.
-    3. Throw out any curve that would hit something before the rover could stop.
+    1. List about 130 combinations of speed and turn rate, like positions of a
+       joystick.
+    2. Predict the next 2.5 seconds for each one, including the time the motors
+       need to speed up or slow down, and where moving obstacles will be.
+    3. Throw out any option that would hit something before the rover could stop.
     4. Score the rest and pick the cheapest.
+
+This grew out of the dynamic window approach (Fox, Burgard and Thrun, 1997),
+which only looks at speeds the motors can reach before the next decision. That
+version often froze when something came at it from the side, because none of the
+small speed changes it could see looked like a way out.
 
 Everything here is in the rover's own view: x is forward, y is left, metres and
 radians. There is no ROS code, so it can be tested without a robot.
@@ -31,18 +38,16 @@ class Settings:
     turn_accel: float = 3.0
 
     # How far ahead to predict, and how finely to search.
-    decision_time: float = 0.1
-    look_ahead_time: float = 2.0
+    look_ahead_time: float = 2.5
     time_step: float = 0.1
-    speed_choices: int = 7
+    speed_choices: int = 9
     turn_choices: int = 15
 
     # Safety.
     margin: float = 0.05
-    reaction_time: float = 0.2
-    escape_time: float = 0.8
+    reaction_time: float = 0.3  # how long it may take to change its mind
     comfortable_gap: float = 0.25
-    sensor_range: float = 1.5
+    sensor_range: float = 1.2  # further than it can get in the time it looks ahead
 
     # What makes a curve good. Bigger numbers matter more.
     target_distance: float = 0.6
@@ -51,6 +56,8 @@ class Settings:
     weight_route: float = 0.8
     weight_gap: float = 2.0
     weight_speed: float = 0.3
+    weight_reverse: float = 0.5
+    weight_idle: float = 0.3
 
 
 @dataclass(frozen=True)
@@ -60,20 +67,31 @@ class Choice:
     blocked: bool = False
 
 
-def predict(speeds, turns, settings):
-    """Positions along each curve: arrays of x, y, heading, one row per curve."""
-    times = np.arange(1, round(settings.look_ahead_time / settings.time_step) + 1) * settings.time_step
-    heading = turns[:, None] * times
-    # For a constant speed and turn the path is an arc of a circle. sinc keeps
-    # the formula valid when the turn is zero and the arc is a straight line.
-    chord = speeds[:, None] * times * np.sinc(heading / 2 / math.pi)
-    return chord * np.cos(heading / 2), chord * np.sin(heading / 2), heading
+def ramp(now, targets, rate, times):
+    """Value at each time when moving from now toward each target at a fixed rate."""
+    change = targets[:, None] - now
+    return now + np.sign(change) * np.minimum(np.abs(change), rate * times)
 
 
-def gaps(x, y, heading, points, velocities, settings):
+def predict(speed, turn, speeds, turns, settings):
+    """Where each option leads: arrays of x, y, heading, one row per option."""
+    s = settings
+    times = np.arange(1, round(s.look_ahead_time / s.time_step) + 1) * s.time_step
+    middle = times - s.time_step / 2
+    turning = np.cumsum(ramp(turn, turns, s.turn_accel, middle), axis=1) * s.time_step
+    moving = ramp(speed, speeds, s.accel, middle) * s.time_step
+    half_turn = ramp(turn, turns, s.turn_accel, middle) * s.time_step / 2
+    x = np.cumsum(moving * np.cos(turning - half_turn), axis=1)
+    y = np.cumsum(moving * np.sin(turning - half_turn), axis=1)
+    return x, y, turning
+
+
+def gaps(x, y, heading, points, velocities, settings, extra=None):
     """Gap between the rover's outline and the nearest point, at each position.
 
     Points with a velocity are moved to where they should be at each time step.
+    extra holds more space to keep from each point: one row per time step, one
+    column per point.
     """
     if len(points) == 0:
         return np.full(x.shape, np.inf)
@@ -84,21 +102,27 @@ def gaps(x, y, heading, points, velocities, settings):
     cos, sin = np.cos(heading), np.sin(heading)
     ahead = np.abs(dx * cos + dy * sin) - settings.length / 2
     beside = np.abs(dy * cos - dx * sin) - settings.width / 2
-    return np.hypot(np.maximum(ahead, 0), np.maximum(beside, 0)).min(axis=-1)
+    gap = np.hypot(np.maximum(ahead, 0), np.maximum(beside, 0))
+    if extra is not None:
+        gap = gap - extra  # below zero when inside the extra space
+    return gap.min(axis=-1)
 
 
-def thin_out(points, velocities, settings, spacing=0.04):
+def thin_out(points, velocities, movers, settings, spacing=0.05):
     """Keep nearby points only, and one per small square, to save time."""
     points = np.asarray(points, dtype=np.float32).reshape(-1, 2)
     if velocities is None:
         velocities = np.zeros_like(points)
     velocities = np.asarray(velocities, dtype=np.float32).reshape(-1, 2)
+    if movers is None:
+        movers = np.hypot(velocities[:, 0], velocities[:, 1]) > 0
+    movers = np.asarray(movers, dtype=bool)
     near = np.hypot(points[:, 0], points[:, 1]) < settings.sensor_range
-    points, velocities = points[near], velocities[near]
+    points, velocities, movers = points[near], velocities[near], movers[near]
     if len(points) == 0:
-        return points, velocities
+        return points, velocities, movers
     _, keep = np.unique(np.round(points / spacing).astype(int), axis=0, return_index=True)
-    return points[keep], velocities[keep]
+    return points[keep], velocities[keep], movers[keep]
 
 
 def resample(route, spacing=0.05):
@@ -120,73 +144,80 @@ def upcoming(route, settings):
     return route[nearest:nearest + count]
 
 
-def choose_command(speed, turn, points, route, velocities=None, settings=Settings()):
+def choose_command(speed, turn, points, route, velocities=None, movers=None,
+                   mover_margins=None, settings=Settings()):
     """Pick the next speed and turn.
 
     speed, turn: how the rover is moving now.
     points: lidar hits, shape (N, 2).
     route: points to follow, shape (M, 2), ending at the goal.
     velocities: how each lidar hit is moving, shape (N, 2), or None if all are still.
+    movers: True for each lidar hit on something that moves, even if it has paused.
+    mover_margins: extra space to keep from movers, one value per time step ahead.
     """
     s = settings
-    points, velocities = thin_out(points, velocities, s)
+    points, velocities, movers = thin_out(points, velocities, movers, s)
     route = upcoming(route, s)
     target = route[-1]
-    to_goal = math.hypot(*target)
 
-    # 1. What can the motors reach before the next decision?
-    top_speed = min(s.max_speed, max(0.05, to_goal))  # slow down near the goal
-    change, turn_change = s.accel * s.decision_time, s.turn_accel * s.decision_time
-    low = max(-s.max_reverse, speed - change)
-    high = max(low, min(top_speed, speed + change))
-    speeds = np.linspace(low, high, s.speed_choices)
-    if low < 0 < high:
-        speeds = np.append(speeds, 0.0)
-    turns = np.linspace(max(-s.max_turn, turn - turn_change),
-                        min(s.max_turn, turn + turn_change), s.turn_choices)
+    # 1. The options.
+    speeds = np.append(np.linspace(-s.max_reverse, s.max_speed, s.speed_choices - 1), 0.0)
+    turns = np.linspace(-s.max_turn, s.max_turn, s.turn_choices)
     speeds, turns = (grid.ravel() for grid in np.meshgrid(speeds, turns))
+    # Holding the current motion is always an option, which keeps driving smooth.
+    speeds = np.append(speeds, min(max(speed, -s.max_reverse), s.max_speed))
+    turns = np.append(turns, min(max(turn, -s.max_turn), s.max_turn))
 
     # 2. Where would each one lead?
-    x, y, heading = predict(speeds, turns, s)
+    x, y, heading = predict(speed, turn, speeds, turns, s)
     gap = gaps(x, y, heading, points, velocities, s)
 
-    # 3. Drop curves that hit something before the rover could stop.
+    # 3. Drop options that hit something before the rover could change its mind
+    # and stop.
     hits = gap < s.margin
     first_hit = np.where(hits.any(axis=1), (hits.argmax(axis=1) + 1) * s.time_step, np.inf)
-    stop_time = np.maximum(np.abs(speeds) / s.accel, np.abs(turns) / s.turn_accel)
+    committed = np.array([s.reaction_time])
+    stop_time = np.maximum(np.abs(ramp(speed, speeds, s.accel, committed)) / s.accel,
+                           np.abs(ramp(turn, turns, s.turn_accel, committed)) / s.turn_accel)[:, 0]
     safe = first_hit > stop_time + s.reaction_time
     if not safe.any():
-        # Already too close. Take the curve that opens the gap the most soon,
-        # unless staying still is at least as good.
-        soon = round(s.escape_time / s.time_step)
-        opened = gap[:, :soon].min(axis=1) + gap[:, soon - 1]
-        still = np.zeros((1, soon))
-        gap_still = gaps(still, still, still, points, velocities, s)[0]
-        best = int(np.argmax(opened))
-        if opened[best] <= gap_still.min() + gap_still[-1] + 0.002:
-            return Choice(0.0, 0.0, blocked=True)
+        # Already too close. Take whichever option keeps the most room.
+        best = int(np.argmax(gap.min(axis=1) + 0.5 * gap.mean(axis=1)))
         return Choice(float(speeds[best]), float(turns[best]), blocked=True)
 
     # 4. Score what is left. Lower is better.
-    end = -1
+    end = round(2.0 / s.time_step) - 1
     target_gap = np.hypot(target[0] - x[:, end], target[1] - y[:, end]) / s.target_distance
 
-    middle = x.shape[1] // 2
+    middle = round(1.0 / s.time_step) - 1
     direction = np.arctan2(target[1] - y[:, middle], target[0] - x[:, middle])
     off_heading = np.abs(np.arctan2(np.sin(direction - heading[:, middle]),
                                     np.cos(direction - heading[:, middle]))) / math.pi
 
-    off_route = np.hypot(route[:, 0] - x[..., None], route[:, 1] - y[..., None]).min(axis=-1)
+    off_route = np.hypot(route[:, 0] - x[:, :end + 1, None],
+                         route[:, 1] - y[:, :end + 1, None]).min(axis=-1)
     off_route = off_route.mean(axis=1) / s.target_distance
 
-    # Ignore what happens after a curve's first hit: the rover will have changed
-    # its mind by then. Hitting something at all still makes the gap zero.
-    tightness = np.clip(1 - gap.min(axis=1) / s.comfortable_gap, 0, 1) ** 2
+    # The extra space around movers is a preference, not a wall. Where something
+    # might go is a guess, and a guess must never push the rover into something
+    # that is really there.
+    roomiest = gap
+    if mover_margins is not None and movers.any():
+        around_movers = gaps(x, y, heading, points[movers], velocities[movers], s,
+                             np.asarray(mover_margins, dtype=np.float32)[:, None])
+        roomiest = np.minimum(gap, around_movers)
+    tightness = np.clip(1 - roomiest.min(axis=1) / s.comfortable_gap, 0, 1.5) ** 2
 
-    slowness = 1 - speeds / s.max_speed
+    # Near the goal, going slowly is fine.
+    hurry = min(math.hypot(*target) / s.target_distance, 1.0)
+    slowness = hurry * (1 - speeds / s.max_speed)
+
+    # A small push against doing nothing, or it can settle beside an obstacle.
+    idle = (np.abs(speeds) < 0.03) & (np.abs(turns) < 0.1)
 
     cost = (s.weight_target * target_gap + s.weight_heading * off_heading
             + s.weight_route * off_route + s.weight_gap * tightness
-            + s.weight_speed * slowness)
+            + s.weight_speed * slowness + s.weight_reverse * (speeds < 0)
+            + s.weight_idle * hurry * idle)
     best = int(np.argmin(np.where(safe, cost, np.inf)))
     return Choice(float(speeds[best]), float(turns[best]))
