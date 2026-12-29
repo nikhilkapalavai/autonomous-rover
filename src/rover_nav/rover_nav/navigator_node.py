@@ -80,6 +80,7 @@ class NavigatorNode(Node):
         self.progress = None  # (time, x, y) when the rover last got somewhere new
         self.escape_until = -math.inf
         self.escape_point = None
+        self.last_choice = None
 
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
@@ -126,7 +127,7 @@ class NavigatorNode(Node):
     def finish(self, reason):
         if self.goal is not None or self.follower is not None:
             self.get_logger().info(reason)
-        self.goal = self.route = self.follower = None
+        self.goal = self.route = self.follower = self.last_choice = None
         self.drive(0.0, 0.0)
 
     def drive(self, speed, turn):
@@ -178,7 +179,9 @@ class NavigatorNode(Node):
                     self.drive(0.0, 0.0)
                     return
                 route = to_rover(self.route, on_map)
-        choice = choose_command(self.speed, self.turn, points, route, velocities, movers, margins)
+        choice = choose_command(self.speed, self.turn, points, route, velocities, movers, margins,
+                                last=self.last_choice)
+        self.last_choice = choice
         self.drive(choice.speed, choice.turn)
         if self.decision_log:
             delay = now - Time.from_msg(message.header.stamp).nanoseconds / 1e9

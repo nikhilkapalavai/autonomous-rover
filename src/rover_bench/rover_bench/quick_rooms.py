@@ -21,8 +21,18 @@ from rover_nav.margins import FIXED_MARGINS, LearnedMargins
 from rover_nav.tracking import ObjectTracker
 from rover_sim.course import KINDS, make_course
 from rover_sim.fast_sim import FastSim, SeenMap
+from rover_sim.geometry import rover_clearance
 
 TIME_LIMIT = 120.0
+
+
+def describe_hit(sim):
+    """What it hit, and whether the rover was moving at the time."""
+    course = sim.course
+    gaps = [rover_clearance(sim.x, sim.y, sim.heading, shape) for shape in course.shapes(sim.time)]
+    fixed = gaps.index(min(gaps)) < len(course.boxes) + len(course.circles)
+    moving = abs(sim.speed) > 0.03
+    return f'hit something {"fixed" if fixed else "moving"} while {"driving" if moving else "still"}'
 
 
 def drive(job):
@@ -31,7 +41,7 @@ def drive(job):
     course = make_course(seed, kind)
     sim, seen = FastSim(course), SeenMap(course)
     tracker, learned = ObjectTracker(), LearnedMargins()
-    route, step = None, 0
+    route, step, choice = None, 0, None
     while sim.time < TIME_LIMIT:
         points = sim.scan_points()
         world = sim.to_world(points)
@@ -53,10 +63,10 @@ def drive(job):
             sim.step(0.0, 0.5)
         else:
             choice = choose_command(sim.speed, sim.turn, points, sim.to_rover(route),
-                                    velocities, moving, margins, settings)
+                                    velocities, moving, margins, settings, choice)
             sim.step(choice.speed, choice.turn)
         if sim.closest <= 0:
-            return seed, 'collision', sim.time, 0.0, 0.0
+            return seed, describe_hit(sim), sim.time, 0.0, 0.0
         if math.dist((sim.x, sim.y), course.goal) < 0.15:
             return (seed, 'success', sim.time, course.shortest_path / max(sim.distance, 0.01),
                     sim.closest)

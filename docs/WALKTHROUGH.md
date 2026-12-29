@@ -83,9 +83,17 @@ Think of a joystick. There are 136 positions: 9 speeds times 15 turn rates, plus
 | Is it driving backwards? | 0.5 |
 | Is it slow? | 0.3 |
 | Is it doing nothing? | 0.3 |
+| Is it changing its mind? | see `weight_change` |
 
-The cheapest one wins. If all of them are rejected, it picks the one that leaves the
-most room.
+The cheapest one wins. If all of them are rejected, it picks the one that puts off
+touching anything for longest.
+
+**Sticking with a plan.** In tight spots the rover used to choose "reverse", then
+"forward" a tenth of a second later, then "reverse" again. Speeding up takes time, so it
+went nowhere while the obstacle kept coming. Changing its mind now costs a little.
+
+**Allowing for delay.** The wheels respond about 0.1 seconds after a command. At full
+speed that is 3 cm, so predictions start from where the rover will be by then.
 
 **Where this came from.** The first version was the classic *dynamic window approach*
 from 1997. It only considers speeds the motors can reach before the next decision,
@@ -118,9 +126,10 @@ prediction is right.
 - At first the margin was treated as a solid wall. The rover froze, and sometimes hit a
   real box while avoiding space where something *might* go. Now real obstacles are a hard
   limit and the margin is only a preference.
-- Learning the margin while driving was no better than a fixed margin of the same size,
-  when the rooms were like the ones used for tuning. Having a well-sized margin is what
-  helps. Learning should matter when conditions change, which still needs testing.
+- In the quick simulator the margin looked helpful. In the official test, on 300 new rooms
+  with real physics, it made no measurable difference, learned or fixed. The rest of the
+  planner was already avoiding almost everything. That is why final results only come
+  from rooms that were never used for tuning.
 
 ## 6. The safety check
 
@@ -161,11 +170,21 @@ move. The code finds leg-sized objects, pairs them up and stays about 80 cm behi
 loses them, it goes to where they were last seen. It can't tell people apart, and a
 person walking at normal speed is much faster than the rover.
 
-## 8. How it is tested
+## 8. What the official test showed
+
+In 300 busy rooms, the custom planner reached the goal 98.0% of the time and Nav2 92.7%.
+In 100 normal rooms there was no real difference. The details, and what the test does
+*not* show, are in [the results](results/README.md).
+
+## 9. How it is tested
 
 - **Small tests** (`bash scripts/test.sh`) check each part by itself in about 30 seconds.
 - **A quick 2D simulator** (`fast_sim.py`) has no real physics but runs a room in a few
   seconds. It is for tuning only.
+- **Automatic checks** run on GitHub after every push: all the small tests, and 24 busy
+  rooms in the quick simulator.
+- **The replay dashboard** (`docs/dashboard/index.html`) shows every failed run. It is how
+  most of the problems described here were found.
 - **The benchmark** runs in Webots with full physics. Rooms 0 to 299 were never used
   while building anything.
 

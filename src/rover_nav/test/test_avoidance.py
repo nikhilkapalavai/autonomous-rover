@@ -125,3 +125,12 @@ def test_extra_space_never_pushes_the_rover_into_a_real_obstacle():
     path = predict(speed, turn, np.array([choice.speed]), np.array([choice.turn]), settings)
     gap = gaps(*path, points.astype(np.float32), np.zeros((80, 2)), settings)[0]
     assert gap[:4].min() > 0
+
+
+def test_sticks_with_its_plan_when_two_options_are_equally_good():
+    """A post dead ahead can be passed on either side. It must not keep switching."""
+    angles = np.linspace(0, 2 * math.pi, 40)
+    post = 0.12 * np.stack([np.cos(angles), np.sin(angles)], axis=-1) + (0.75, 0.0)
+    left = choose_command(0.25, 0.0, post, AHEAD, last=Choice(0.3, 0.6))
+    right = choose_command(0.25, 0.0, post, AHEAD, last=Choice(0.3, -0.6))
+    assert left.turn > 0 > right.turn

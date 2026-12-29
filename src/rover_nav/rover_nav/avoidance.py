@@ -59,6 +59,7 @@ class Settings:
     weight_speed: float = 0.3
     weight_reverse: float = 0.5
     weight_idle: float = 0.3
+    weight_change: float = 0.15
 
 
 @dataclass(frozen=True)
@@ -151,7 +152,7 @@ def upcoming(route, settings):
 
 
 def choose_command(speed, turn, points, route, velocities=None, movers=None,
-                   mover_margins=None, settings=Settings()):
+                   mover_margins=None, settings=Settings(), last=None):
     """Pick the next speed and turn.
 
     speed, turn: how the rover is moving now.
@@ -160,6 +161,7 @@ def choose_command(speed, turn, points, route, velocities=None, movers=None,
     velocities: how each lidar hit is moving, shape (N, 2), or None if all are still.
     movers: True for each lidar hit on something that moves, even if it has paused.
     mover_margins: extra space to keep from movers, one value per time step ahead.
+    last: the previous choice, so it can stick with a plan.
     """
     s = settings
     points, velocities, movers = thin_out(points, velocities, movers, s)
@@ -178,6 +180,13 @@ def choose_command(speed, turn, points, route, velocities=None, movers=None,
     x, y, heading = predict(speed, turn, speeds, turns, s)
     gap = gaps(x, y, heading, points, velocities, s)
 
+    # Speeding up and slowing down take time. If it keeps changing its mind between
+    # forward and back, it goes nowhere while an obstacle keeps coming.
+    change = np.zeros(len(speeds))
+    if last is not None:
+        change = (np.abs(speeds - last.speed) / (s.max_speed + s.max_reverse)
+                  + np.abs(turns - last.turn) / (2 * s.max_turn))
+
     # 3. Drop options that hit something before the rover could change its mind
     # and stop.
     hits = gap < s.margin
@@ -187,8 +196,12 @@ def choose_command(speed, turn, points, route, velocities=None, movers=None,
                            np.abs(ramp(turn, turns, s.turn_accel, committed, s.delay)) / s.turn_accel)[:, 0]
     safe = first_hit > stop_time + s.reaction_time + s.delay
     if not safe.any():
-        # Already too close. Take whichever option keeps the most room.
-        best = int(np.argmax(gap.min(axis=1) + 0.5 * gap.mean(axis=1)))
+        # Already too close. Put off touching anything for as long as possible, then
+        # prefer more room, starting with the next second.
+        touches = gap < 0.01
+        until_touch = np.where(touches.any(axis=1), touches.argmax(axis=1) / gap.shape[1], 1.0)
+        room = 2 * gap[:, :round(1.0 / s.time_step)].min(axis=1) + 0.5 * gap.mean(axis=1)
+        best = int(np.argmax(until_touch + room - s.weight_change * change))
         return Choice(float(speeds[best]), float(turns[best]), blocked=True)
 
     # 4. Score what is left. Lower is better.
@@ -224,6 +237,6 @@ def choose_command(speed, turn, points, route, velocities=None, movers=None,
     cost = (s.weight_target * target_gap + s.weight_heading * off_heading
             + s.weight_route * off_route + s.weight_gap * tightness
             + s.weight_speed * slowness + s.weight_reverse * (speeds < 0)
-            + s.weight_idle * hurry * idle)
+            + s.weight_idle * hurry * idle + s.weight_change * change)
     best = int(np.argmin(np.where(safe, cost, np.inf)))
     return Choice(float(speeds[best]), float(turns[best]))
