@@ -88,6 +88,7 @@ DEF ROVER Robot {{
   rotation 0 0 1 {heading:.5f}
   name "rover"
   controller "<extern>"
+  supervisor TRUE
   contactMaterial "caster"
   children [
     {_wheel('left', WHEEL_SEPARATION / 2)}
@@ -143,5 +144,4 @@ Solid {{
 }}
 DEF COURSE Group {{ children [ {course_nodes(course)} ] }}
 {rover_node(x, y, heading)}
-Robot {{ name "referee" controller "<extern>" supervisor TRUE }}
 '''

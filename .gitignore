@@ -21,3 +21,6 @@ bags/
 # Secrets and editor files
 .env
 .vscode/
+
+# Working notes behind the research report
+research_notes/

@@ -6,8 +6,12 @@
     /cmd_vel_raw  ->  the chosen speed and turn, ten times a second
 
 Send an empty message on /cancel_goal to stop.
+
+Set the parameter decision_log to a file name to record every decision, which
+helps explain why the rover did something.
 """
 
+import json
 import math
 
 import numpy as np
@@ -52,6 +56,9 @@ class NavigatorNode(Node):
         self.goal_tolerance = self.declare_parameter('goal_tolerance', 0.12).value
         self.stuck_time = self.declare_parameter('stuck_time', 8.0).value
         self.escape_time = self.declare_parameter('escape_time', 3.0).value
+
+        log = self.declare_parameter('decision_log', '').value
+        self.decision_log = open(log, 'w') if log else None
 
         self.goal = None
         self.route = None
@@ -127,6 +134,16 @@ class NavigatorNode(Node):
             route = to_rover(self.route, on_map)
         choice = choose_command(self.speed, self.turn, points, route, velocities)
         self.drive(choice.speed, choice.turn)
+        if self.decision_log:
+            delay = now - Time.from_msg(message.header.stamp).nanoseconds / 1e9
+            self.decision_log.write(json.dumps({
+                'time': round(now, 2), 'scan_delay': round(delay, 3),
+                'pose': [round(v, 3) for v in on_map],
+                'moving': [round(self.speed, 3), round(self.turn, 3)],
+                'command': [round(choice.speed, 3), round(choice.turn, 3)],
+                'blocked': choice.blocked, 'escaping': now < self.escape_until,
+                'route': np.round(np.asarray(route)[:40:5], 2).tolist()}) + '\n')
+            self.decision_log.flush()
 
     def escape_route(self, points, on_map, now):
         """If the rover hasn't moved for a while, head for the most open space."""

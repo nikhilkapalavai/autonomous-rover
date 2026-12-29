@@ -3,6 +3,7 @@
     ros2 launch rover_nav nav.launch.py controller:=custom
 
 controller  custom = this project's avoidance code, nav2 = Nav2's MPPI controller
+decision_log  file to record every decision in, for working out what went wrong
 Everything else, including the route planner and the safety stop, is shared.
 """
 
@@ -35,6 +36,7 @@ def generate_launch_description():
 
     return LaunchDescription([
         DeclareLaunchArgument('controller', default_value='custom'),
+        DeclareLaunchArgument('decision_log', default_value=''),
         SetParameter('use_sim_time', True),
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(os.path.join(
@@ -43,7 +45,8 @@ def generate_launch_description():
         Node(package='rover_nav', executable='safety', output='screen'),
         nav2_node('nav2_planner', 'planner_server'),
 
-        Node(package='rover_nav', executable='navigator', output='screen', condition=custom),
+        Node(package='rover_nav', executable='navigator', output='screen', condition=custom,
+             parameters=[{'decision_log': LaunchConfiguration('decision_log')}]),
         manager('lifecycle_manager', ['planner_server'], custom),
 
         nav2_node('nav2_controller', 'controller_server', nav2, remappings=raw),

@@ -19,6 +19,9 @@ slam_toolbox:
     minimum_travel_distance: 0.2
     minimum_travel_heading: 0.3
     transform_timeout: 0.2
+    # Changed: without this, the rover's position on the map stays frozen between
+    # processed scans, and every program that uses it steers with old data.
+    restamp_tf: true
     tf_buffer_duration: 30.0
     stack_size_to_use: 40000000
     use_scan_matching: true
@@ -120,7 +123,7 @@ local_costmap:
       resolution: 0.05
       footprint: "[[0.125, 0.103], [0.125, -0.103], [-0.125, -0.103], [-0.125, 0.103]]"
       plugins: ["obstacle_layer", "inflation_layer"]
-      obstacle_layer: &obstacles
+      obstacle_layer:
         plugin: "nav2_costmap_2d::ObstacleLayer"
         observation_sources: scan
         scan:
@@ -131,7 +134,7 @@ local_costmap:
           max_obstacle_height: 2.0
           raytrace_max_range: 12.0
           obstacle_max_range: 12.0
-      inflation_layer: &inflation
+      inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
         cost_scaling_factor: 3.0
         inflation_radius: 0.70
@@ -152,8 +155,21 @@ global_costmap:
       track_unknown_space: true
       footprint: "[[0.125, 0.103], [0.125, -0.103], [-0.125, -0.103], [-0.125, 0.103]]"
       plugins: ["obstacle_layer", "inflation_layer"]
-      obstacle_layer: *obstacles
-      inflation_layer: *inflation
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        observation_sources: scan
+        scan:
+          topic: /scan
+          data_type: "LaserScan"
+          clearing: true
+          marking: true
+          max_obstacle_height: 2.0
+          raytrace_max_range: 12.0
+          obstacle_max_range: 12.0
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 3.0
+        inflation_radius: 0.70
 
 behavior_server:
   ros__parameters:

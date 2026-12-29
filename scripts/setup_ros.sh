@@ -43,7 +43,19 @@ apt-get install -y \
   ros-jazzy-slam-toolbox \
   ros-jazzy-robot-localization \
   ros-dev-tools \
-  python3-pytest
+  python3-pytest \
+  rsync \
+  xvfb
+
+# A Linux copy of Webots, for running tests without a window.
+if [ ! -d /usr/local/webots ]; then
+  deb=$(mktemp --suffix=.deb)
+  curl -fsSL -o "$deb" \
+    https://github.com/cyberbotics/webots/releases/download/R2025a/webots_2025a_amd64.deb
+  chmod 644 "$deb"
+  apt-get install -y "$deb"
+  rm -f "$deb"
+fi
 
 echo
 echo "Installed:"

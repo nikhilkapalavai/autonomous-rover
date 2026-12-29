@@ -1,7 +1,10 @@
 """Webots plugin that sets up courses and scores them.
 
-It works from the simulator's true positions, which the rover never sees. It
-also publishes /clock, so ROS 2 programs follow simulated time.
+It works from the simulator's true positions, which the rover's own code never
+sees. It also publishes /clock, so ROS 2 programs follow simulated time.
+
+It shares one connection to Webots with the rover's driver, because each extra
+connection has to be waited for at every step and slows the simulation down.
 """
 
 import math
@@ -26,7 +29,11 @@ class Referee:
         self.robot = webots_node.robot
         self.max_pace = float(properties.get('maxPace', '0'))
         self.rover = self.robot.getFromDef('ROVER')
-        self.course_group = self.robot.getFromDef('COURSE')
+        # Asking Webots a question takes a round trip over the network, which is
+        # slow. Tracking makes it send the rover's position by itself.
+        self.score_every = 2
+        self.rover.enablePoseTracking(self.score_every * int(self.robot.getBasicTimeStep()))
+        self.course_objects = self.robot.getFromDef('COURSE').getField('children')
         if not rclpy.ok():
             rclpy.init(args=None)
         self.node = rclpy.create_node('referee')
@@ -40,17 +47,17 @@ class Referee:
     def begin(self, course):
         self.course = course
         self.started = self.robot.getTime()
-        self.movers = [self.robot.getFromDef(f'MOVER_{i}') for i in range(len(course.movers))]
+        self.mover_places = [self.robot.getFromDef(f'MOVER_{i}').getField('translation')
+                             for i in range(len(course.movers))]
         self.closest = math.inf
         self.driven = 0.0
         self.last_position = None
 
     def on_load_course(self, request, response):
         course = make_course(request.seed)
-        children = self.course_group.getField('children')
-        while children.getCount():
-            children.removeMF(0)
-        children.importMFNodeFromString(0, world.course_nodes(course))
+        while self.course_objects.getCount():
+            self.course_objects.removeMF(0)
+        self.course_objects.importMFNodeFromString(0, world.course_nodes(course))
         x, y, heading = course.start
         self.rover.getField('translation').setSFVec3f([x, y, 0.0005])
         self.rover.getField('rotation').setSFRotation([0, 0, 1, heading])
@@ -68,18 +75,18 @@ class Referee:
         rclpy.spin_once(self.node, timeout_sec=0)
 
         elapsed = now - self.started
-        for node, mover in zip(self.movers, self.course.movers):
+        for field, mover in zip(self.mover_places, self.course.movers):
             place = mover.at(elapsed)
-            node.getField('translation').setSFVec3f([place.x, place.y, world.OBSTACLE_HEIGHT / 2])
+            field.setSFVec3f([place.x, place.y, world.OBSTACLE_HEIGHT / 2])
         self.steps += 1
-        if self.steps % 2 == 0:
+        if self.steps % self.score_every == 0:
             self.score(elapsed)
         self.keep_pace(now)
 
     def score(self, elapsed):
-        x, y, _ = self.rover.getPosition()
-        facing = self.rover.getOrientation()
-        heading = math.atan2(facing[3], facing[0])
+        pose = self.rover.getPose()  # a 4x4 matrix, row by row
+        x, y = pose[3], pose[7]
+        heading = math.atan2(pose[4], pose[0])
         clearance = 1.0
         for shape in self.course.shapes(elapsed):
             if distance_to_shape((x, y), shape) < clearance + 0.17:
