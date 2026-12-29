@@ -5,8 +5,20 @@ without hitting anything. It is built in simulation first, then as real hardware
 
 ## Status
 
-Phase 0 is done: ROS 2 drives a sample robot in Webots and reads its lidar.
-Next is phase 1, the rover's own model and a first version that stops before obstacles.
+Everything below works in simulation. The full comparison with Nav2 is running, and
+its results will be added here.
+
+- **Goes where you tell it:** "go to the desk, wait 5 seconds, then come back"
+- **Explores and maps** a room it has never seen
+- **Follows a person** using only the lidar
+- **Avoids obstacles**, including ones that turn, stop and start
+
+[How it works](docs/WALKTHROUGH.md) explains every part.
+
+## Try it
+
+    bash scripts/demo.sh                 # type commands to the rover
+    bash scripts/demo.sh 1002 follow     # a room with a person to follow
 
 ## Setup
 
@@ -15,10 +27,7 @@ This runs on Windows 11, with ROS 2 inside WSL.
 1. Install [Webots R2025a](https://github.com/cyberbotics/webots/releases/tag/R2025a) on Windows.
 2. Install Ubuntu 24.04 from PowerShell: `wsl --install -d Ubuntu-24.04`
 3. In Ubuntu, from this folder, install ROS 2: `sudo bash scripts/setup_ros.sh`
-4. Check that everything works: `bash scripts/check_setup.sh`
-
-The check opens Webots, drives the sample robot forward and confirms that its
-wheels turned and its lidar works. It takes about a minute.
+4. Run the automated tests, which need no simulator: `bash scripts/test.sh`
 
 ## Plan
 

@@ -19,15 +19,19 @@ NUMBER_WORDS = {'a': 1, 'an': 1, 'one': 1, 'two': 2, 'three': 3, 'four': 4, 'fiv
                 'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10, 'fifteen': 15, 'twenty': 20,
                 'thirty': 30, 'sixty': 60}
 
-GO = r'(?:please )?(?:go|drive|head|move|travel|get|navigate|take (?:me|this|it))(?: over)?(?: back)? to '
+GO = (r'(?:(?:go|drive|head|move|travel|get|navigate|make your way|'
+      r'(?:take|bring|deliver|carry) (?:me|this|it|that))(?: over)?(?: back)? to |visit )')
+START = r'(?:the start|the beginning|(?:the |your )?starting (?:point|place)|where you started)'
 PATTERNS = [
-    ('stop', r'(?:stop|halt|freeze|cancel|abort|stay|stand still|stop (?:following|moving|now)(?: me)?)'),
-    ('follow', r'(?:follow|come with|walk with|tag along with)(?: me| us| him| her| them| the person| that person)?'),
-    ('explore', r'(?:explore|map|look around|scan)(?: the| this| a)?(?: new)?(?: room| area| place| house)?'),
-    ('home', r'(?:(?:come|go|drive|head|get) (?:back|home|back home|back here)|return(?: home| here| to me)?)'),
+    ('stop', r'(?:(?:stop|halt|freeze|stay)(?: right)?(?: there| here| now)?|cancel|abort|stand still|'
+             r'never ?mind|dont move|stop (?:following|moving)(?: me)?)'),
+    ('follow', r'(?:start )?(?:follow|following|come with|walk with|tag along with)(?: me| us| him| her| them| the person| that person)?'),
+    ('explore', r'(?:explore|map|(?:have a )?look around|scan)(?: the| this| a)?(?: new)?(?: room| area| place| house)?'),
+    ('home', r'(?:(?:come|go|drive|head|get) (?:back|home|back home|back here)|return(?: home| here| to me)?|'
+             r'(?:go|come|drive|head|return)(?: back)? to ' + START + r')'),
     ('where', r'(?:where are you|where can you go|what places do you know|list (?:the )?places)'),
-    ('wait', r'(?:wait|pause|hold on)(?: for)? (?P<amount>\d+(?:\.\d+)?|[a-z]+) ?(?P<unit>s|secs?|seconds?|m|mins?|minutes?)'),
-    ('save', r'(?:save|remember|call|name|mark)(?: this)?(?: place| spot| point| location)?(?: here)?(?: as)? (?:the |my )?(?P<place>[a-z][a-z0-9 ]*)'),
+    ('wait', r'(?:wait|pause|hold on)(?: there| here)?(?: for)? (?P<amount>\d+(?:\.\d+)?|half an?|[a-z]+) ?(?P<unit>s|secs?|seconds?|m|mins?|minutes?)'),
+    ('save', r'(?:save|remember|call|name|mark|this is)(?: this)?(?: place| spot| point| location)?(?: here)?(?: as)? (?:the |my )?(?P<place>[a-z][a-z0-9 ]*)'),
     ('forget', r'(?:forget|delete|remove)(?: the| my)? (?P<place>[a-z][a-z0-9 ]*)'),
     ('go', GO + r'(?:the |my |a )?(?P<place>[a-z][a-z0-9 ]*)'),
 ]
@@ -47,7 +51,8 @@ class Problem:
 def clean(text):
     text = re.sub(r"[^a-z0-9.,;' ]", ' ', text.lower()).replace("'", '')
     text = re.sub(r'^(?:hey |ok |okay )?(?:rover|robot|car)\b[, ]*', '', text.strip())
-    text = re.sub(r'\b(?:please|can you|could you|would you|now)\b', ' ', text)
+    text = re.sub(r'\b(?:please|can you|could you|would you|i want you to|i need you to|lets|first|now)\b',
+                  ' ', text)
     return re.sub(r'\s+', ' ', text).strip(' .,;')
 
 
@@ -63,7 +68,9 @@ def find_place(name, places):
     name = name.strip()
     if name in places:
         return name
-    partial = [place for place in places if name in place.split() or place in name.split()]
+    # "door" can mean "front door". The other way round is not safe: "kitchen at
+    # 5 pm" contains "kitchen", but going there right away would be wrong.
+    partial = [place for place in places if name in place.split()]
     if len(partial) == 1:
         return partial[0]
     if len(partial) > 1:
@@ -78,6 +85,8 @@ def find_place(name, places):
 
 
 def understand_one(text, places):
+    if text in places:  # just the name of a place
+        return Step('go', text)
     for action, pattern in PATTERNS:
         match = re.fullmatch(pattern, text)
         if not match:
@@ -86,7 +95,10 @@ def understand_one(text, places):
             return Step('go', HOME)
         if action == 'wait':
             amount = match['amount']
-            seconds = NUMBER_WORDS.get(amount) if amount.isalpha() else float(amount)
+            if amount.startswith('half'):
+                seconds = 0.5
+            else:
+                seconds = NUMBER_WORDS.get(amount) if amount.isalpha() else float(amount)
             if seconds is None:
                 return Problem(f'I don\'t understand how long "{amount}" is.')
             return Step('wait', float(seconds) * (60 if match['unit'].startswith('m') else 1))
@@ -130,7 +142,15 @@ def understand(text, places):
     places = set(places) | {HOME}
     steps = []
     for part in split_steps(clean(text)):
-        step = understand_one(part, places)
+        # "go to the printer and the desk": the second place stands by itself.
+        parts = re.split(r' and (?:the |my )?', part)
+        if len(parts) > 1 and all(other in places for other in parts[1:]):
+            steps_before = understand_one(parts[0], places)
+            if isinstance(steps_before, Problem):
+                return steps_before
+            steps += [steps_before, *(Step('go', other) for other in parts[1:])]
+            continue
+        step = understand_one(re.sub(r'^the ', '', part), places)
         if isinstance(step, Problem):
             return step
         if step.action == 'save':

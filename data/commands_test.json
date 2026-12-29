@@ -1,5 +1,5 @@
 {
-  "note": "Written before being run, and not used to build the parser. 'steps' is the right answer; 'refuse' means the rover should say it can't or ask a question.",
+  "note": "Score the first time it was run, on 2026-12-29: 35 of 55 right (64%), 19 refused, 1 unsafe. The parser was then improved using these sentences, so later scores on this file are not a fair test. A fair one needs new sentences, best written by someone else. 'steps' is the right answer; 'refuse' means the rover should say it can't or ask a question.",
   "places": ["home", "desk", "front door", "back door", "kitchen", "printer"],
   "commands": [
     {"text": "go to the printer", "steps": [["go", "printer"]]},

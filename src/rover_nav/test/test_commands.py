@@ -18,6 +18,11 @@ PLACES = ['desk', 'front door', 'back door', 'kitchen']
     ('go to the kitchen and wait two minutes', [Step('go', 'kitchen'), Step('wait', 120.0)]),
     ('wait 1.5 minutes', [Step('wait', 90.0)]),
     ('follow me', [Step('follow')]),
+    ('deliver this to the desk', [Step('go', 'desk')]),
+    ('kitchen', [Step('go', 'kitchen')]),
+    ('go to the kitchen and the desk', [Step('go', 'kitchen'), Step('go', 'desk')]),
+    ('go back to the start', [Step('go', 'home')]),
+    ('wait there for half a minute', [Step('wait', 30.0)]),
     ('stop following me', [Step('stop')]),
     ('STOP', [Step('stop')]),
     ('explore the room', [Step('explore')]),
@@ -39,6 +44,8 @@ def test_understands(text, steps):
     ('wait banana seconds', 'how long'),
     ('follow me then go to the desk', 'has to come last'),
     ('forget home', 'remember home'),
+    ('go to the kitchen at 5 pm', "don't know a place"),
+    ('go to the kitchen or the desk', "don't know a place"),
     ('', 'nothing to do'),
 ])
 def test_refuses_instead_of_guessing(text, expected):
