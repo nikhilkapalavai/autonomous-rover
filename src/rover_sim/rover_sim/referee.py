@@ -14,7 +14,7 @@ import rclpy
 from geometry_msgs.msg import TransformStamped
 from rclpy.time import Time
 from rosgraph_msgs.msg import Clock
-from std_msgs.msg import Empty
+from std_msgs.msg import Bool, Empty
 from tf2_ros import TransformBroadcaster
 
 from rover_interfaces.msg import RunStatus
@@ -47,6 +47,9 @@ class Referee:
         self.node.create_subscription(Empty, 'start_course', lambda _: self.start(), 1)
         self.true_position = properties.get('truePosition') == 'true'
         self.tf_broadcaster = TransformBroadcaster(self.node)
+        self.movie = properties.get('movie', '')
+        self.movie_running = False
+        self.node.create_subscription(Bool, 'record_movie', self.on_record_movie, 1)
         self.pace_start = None
         self.steps = 0
         self.begin(make_course(int(properties.get('seed', '0')), properties.get('kind', 'normal')))
@@ -62,6 +65,16 @@ class Referee:
         self.closest = math.inf
         self.driven = 0.0
         self.last_position = None
+
+    def on_record_movie(self, message):
+        """Start or stop filming the 3D view. Needs Webots to be running with a window."""
+        if not self.movie or message.data == self.movie_running:
+            return
+        self.movie_running = message.data
+        if message.data:
+            self.robot.movieStartRecording(self.movie, 1280, 720, 0, 85, 1, False)
+        else:
+            self.robot.movieStopRecording()
 
     def start(self):
         """Set the obstacles moving and start scoring."""

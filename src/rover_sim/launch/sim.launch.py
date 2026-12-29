@@ -8,6 +8,7 @@ max_pace  run up to this many times faster than real time (1 = real time)
 port      change this to run several simulators at once
 true_position  true = also publish the rover's exact position on the map, for
                testing avoidance separately from mapping
+movie     file to film into, started and stopped with /record_movie (window only)
 window    true = watch it in Webots; false = run hidden, which is much faster
 """
 
@@ -59,7 +60,7 @@ def start(context):
     folder = tempfile.mkdtemp(prefix='rover_')
     world_path = os.path.join(folder, 'room.wbt')
     with open(world_path, 'w') as file:
-        file.write(world_file(make_course(seed, value('kind'))))
+        file.write(world_file(make_course(seed, value('kind')), angled=bool(value('movie'))))
     plugins_path = os.path.join(folder, 'plugins.urdf')
     with open(plugins_path, 'w') as file:
         file.write(f'<?xml version="1.0"?><robot name="rover"><webots>'
@@ -67,6 +68,7 @@ def start(context):
                    f'<plugin type="rover_sim.referee.Referee"><seed>{seed}</seed>'
                    f'<kind>{value("kind")}</kind>'
                    f'<maxPace>{max_pace}</maxPace>'
+                   f'<movie>{value("movie")}</movie>'
                    f'<truePosition>{value("true_position").lower()}</truePosition></plugin></webots></robot>')
 
     webots = WebotsLauncher(world=world_path, port=port, gui=window,
@@ -85,6 +87,7 @@ def generate_launch_description():
         DeclareLaunchArgument('max_pace', default_value='1'),
         DeclareLaunchArgument('port', default_value='1234'),
         DeclareLaunchArgument('window', default_value='true'),
+        DeclareLaunchArgument('movie', default_value=''),
         DeclareLaunchArgument('true_position', default_value='false'),
         OpaqueFunction(function=start),
     ])

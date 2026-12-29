@@ -117,10 +117,15 @@ DEF ROVER Robot {{
 }}'''
 
 
-def world_file(course):
+def world_file(course, angled=False):
     x, y, heading = course.start
     middle_x, middle_y = course.width / 2, course.depth / 2
     height = 1.35 * max(course.width, course.depth * 1.3)
+    view = (f'orientation -0.5773 0.5773 0.5773 2.0944\n  '
+            f'position {middle_x:.3f} {middle_y:.3f} {height:.3f}')
+    if angled:  # from above one side, which looks better on film
+        view = (f'orientation -0.3361 0.3361 0.8798 1.6985\n  '
+                f'position {middle_x:.3f} {middle_y - 0.95 * height:.3f} {0.85 * height:.3f}')
     return f'''#VRML_SIM R2025a utf8
 WorldInfo {{
   title "Autonomous rover"
@@ -131,8 +136,7 @@ WorldInfo {{
   ]
 }}
 DEF VIEW Viewpoint {{
-  orientation -0.5773 0.5773 0.5773 2.0944
-  position {middle_x:.3f} {middle_y:.3f} {height:.3f}
+  {view}
 }}
 Background {{ skyColor [ 0.75 0.82 0.90 ] luminosity 0.9 }}
 DirectionalLight {{ ambientIntensity 0.6 direction 0.4 0.3 -1 intensity 1.6 castShadows FALSE }}
