@@ -147,6 +147,9 @@ def draw_rates(runs, path):
                 axis.set_xlim(math.floor(lowest * 10) / 10, 1.005)
             else:
                 axis.set_xlim(-0.004, highest * 1.1)
+            left, right = axis.get_xlim()
+            axis.xaxis.set_major_locator(matplotlib.ticker.MultipleLocator(
+                0.05 if right - left > 0.12 else 0.02))
             axis.xaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1, decimals=0))
             axis.set_title(f'{KINDS[kind]}: {title.lower()}', loc='left', fontsize=10, color=INK)
             axis.grid(axis='x', color=GRID, lw=0.8)
