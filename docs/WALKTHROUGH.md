@@ -196,9 +196,25 @@ are close now but far from everywhere else, because coming back for those later 
 expensive. This is from a 2025 paper.
 
 **Follow a person** (`follow.py`). Near the floor, a person is two small round things that
-move. The code finds leg-sized objects, pairs them up and stays about 80 cm behind. If it
-loses them, it goes to where they were last seen. It can't tell people apart, and a
-person walking at normal speed is much faster than the rover.
+move. The code finds leg-sized objects, pairs them up and stays about 80 cm behind. If the
+person turns back toward it, it backs away. If it loses them, it goes to where they were last
+seen, then the way they were heading. It can't tell people apart, and a person walking at
+normal speed is much faster than the rover.
+
+*A lesson in testing.* This was first checked in one room, where it worked. Tested in 40
+rooms, it passed in only 25. Replaying the failures showed three causes:
+
+- When the person turned round, the rover sat still and they walked into it.
+- Far from the lidar, walls break up into leg-sized pieces, and it chased those. Now a leg
+  has to be within 2.5 m and stand alone, with something further away on both sides.
+- It sometimes mixed the person up with a table leg and stayed with that. Now, if its target
+  has stopped and something nearby is walking, it switches.
+
+It then passed in 33 of the same 40 rooms, and in 51 of 56 rooms it had never been tuned on.
+Passing means staying within 1.8 m for 80% of 90 seconds and touching nothing. These numbers
+are from the quick simulator. In Webots it passed in 3 of 4 rooms and touched nothing. In the
+fourth it stayed close only 68% of the time. The simulated person walks slowly and never steps
+aside.
 
 ## 8. What the official test showed
 

@@ -4,14 +4,12 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from rover_nav.avoidance import choose_command
-from rover_nav.follow import Follower, find_people
 from rover_nav.margins import LearnedMargins
 from rover_nav.safety import limit_command
 from rover_nav.tracking import ObjectTracker
 from rover_nav.wander import Wanderer
 from rover_sim.course import make_course
-from rover_sim.fast_sim import FastSim, SeenMap
+from rover_sim.fast_sim import FastSim
 
 
 def ring(x, y, radius=0.15):
@@ -105,40 +103,3 @@ def test_wandering_for_two_minutes_hits_nothing(seed):
         sim.step(*wanderer.choose(sim.scan_points()))
     assert sim.closest > 0.01
     assert sim.distance > 5
-
-
-def follow_person(seed, seconds=60):
-    course = make_course(seed, 'follow')
-    sim, tracker, follower = FastSim(course), ObjectTracker(find_people), Follower()
-    seen = SeenMap(course)
-    walk = course.movers[0].walk
-    gaps, states, goal, route = [], [], None, None
-    while sim.time < seconds:
-        points = sim.scan_points()
-        world = sim.to_world(points)
-        tracker.update(world, sim.time)
-        pose = (sim.x, sim.y, sim.heading)
-        goal = follower.update(tracker.tracks, pose, sim.time)
-        seen.add(world, sim.time)
-        if goal is None:
-            route = [pose[:2], pose[:2]]  # stay here, but still get out of the way
-        elif round(sim.time * 10) % 5 == 0:
-            route = seen.route(pose[:2], goal, sim.time, memory=1.0) or [pose[:2], goal]
-        velocities = np.zeros_like(points)
-        for track in tracker.movers():
-            velocities[track.points] = track.velocity
-        velocities = sim.to_rover(velocities + (sim.x, sim.y))
-        choice = choose_command(sim.speed, sim.turn, points, sim.to_rover(route), velocities)
-        sim.step(choice.speed, choice.turn)
-        person = walk.at(sim.time)
-        gaps.append(math.dist((person.x, person.y), (sim.x, sim.y)))
-        states.append(follower.state)
-    return np.array(gaps), states, sim.closest
-
-
-@pytest.mark.parametrize('seed', [2000, 2003, 2005])
-def test_follows_a_person_around_a_room(seed):
-    gaps, states, closest = follow_person(seed)
-    assert closest > 0
-    assert (gaps < 2.0).mean() > 0.85
-    assert states.count('following') / len(states) > 0.75

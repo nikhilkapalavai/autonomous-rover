@@ -90,10 +90,13 @@ class ObjectTracker:
         self.time = None
         self.next_number = 1
 
-    def update(self, points, time):
-        """Take in a new scan. Returns the objects seen in it."""
+    def update(self, points, time, *details):
+        """Take in a new scan. Returns the objects seen in it.
+
+        Any details are passed on to the function that picks out objects.
+        """
         points = np.asarray(points, dtype=float).reshape(-1, 2)
-        objects = self.finder(points)
+        objects = self.finder(points, *details)
         if self.time is not None:
             for track in self.tracks:
                 track.predict(max(time - self.time, 0.0))

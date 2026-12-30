@@ -24,5 +24,7 @@ jobs:
         run: python -m pytest -q src/rover_sim/test src/rover_nav/test src/rover_bench/test
       - name: Drive 24 busy rooms in the quick simulator
         run: python -m rover_bench.quick_rooms --count 24 --kind busy --min-success 22 --workers 4
+      - name: Follow a person through 16 rooms in the quick simulator
+        run: python -m rover_bench.quick_follow --count 16 --min-success 11 --workers 4
       - name: Check how well commands are understood
         run: python -m rover_bench.command_check data/commands_test.json

@@ -203,7 +203,7 @@ class NavigatorNode(Node):
             self.decision_log.flush()
 
     def choose_follow_goal(self, points, on_map, now):
-        self.people.update(to_outer(points, on_map), now)
+        self.people.update(to_outer(points, on_map), now, on_map[:2])
         place = self.follower.update(self.people.tracks, on_map, now)
         self.announce(self.follower.state)
         if place is None:

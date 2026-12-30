@@ -303,7 +303,9 @@ def _make_person(rng, grid, start):
     for turn in np.linspace(0, math.pi, 13):
         for angle in (start[2] + turn, start[2] - turn):
             spot = (start[0] + 0.9 * math.cos(angle), start[1] + 0.9 * math.sin(angle))
-            if here is None and grid.route(start[:2], spot, 0.25):
+            in_view = all(grid.gap[grid.cell(*point)] > 0.05
+                          for point in np.linspace(start[:2], spot, 30))
+            if here is None and in_view and grid.route(start[:2], spot, 0.25):
                 here, facing = spot, angle
     if here is None:
         return None
