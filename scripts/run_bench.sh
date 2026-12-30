@@ -12,8 +12,9 @@ shift 3
 source "$HOME/rover_ws/install/setup.bash"
 export ROS_DOMAIN_ID=$((20 + number)) ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST OMP_NUM_THREADS=2
 # The benchmark tests avoidance by itself, so the simulator supplies the position.
+# Set MAPPING=true to test the whole system, finding its own position as it goes.
 mapping=true
-[ "$program" = benchmark ] && mapping=false
+[ "$program" = benchmark ] && mapping=${MAPPING:-false}
 true_position=true
 [ "$mapping" = true ] && true_position=false
 logs="$HOME/rover_ws/run_logs/$number"
@@ -62,4 +63,5 @@ trap "cleanup; stop_screen" EXIT
 trap "exit 130" INT TERM
 
 ros2 run rover_bench "$program" --controller "$controller" \
-  $([ "$program" = benchmark ] && echo "--margins ${MARGINS:-learned}") "$@"
+  $([ "$program" = benchmark ] && echo "--margins ${MARGINS:-learned}" \
+    && [ "$mapping" = true ] && echo "--mapping") "$@"

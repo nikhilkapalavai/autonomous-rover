@@ -48,7 +48,7 @@ class Referee:
         self.true_position = properties.get('truePosition') == 'true'
         self.tf_broadcaster = TransformBroadcaster(self.node)
         self.movie = properties.get('movie', '')
-        self.movie_running = False
+        self.movie_running = self.movie_saving = False
         self.node.create_subscription(Bool, 'record_movie', self.on_record_movie, 1)
         self.pace_start = None
         self.steps = 0
@@ -75,6 +75,7 @@ class Referee:
             self.robot.movieStartRecording(self.movie, 1280, 720, 0, 85, 1, False)
         else:
             self.robot.movieStopRecording()
+            self.movie_saving = True
 
     def start(self):
         """Set the obstacles moving and start scoring."""
@@ -107,6 +108,13 @@ class Referee:
         for field, mover in zip(self.mover_places, self.course.movers):
             place = mover.at(elapsed)
             field.setSFVec3f([place.x, place.y, world.OBSTACLE_HEIGHT / 2])
+        if self.movie_running or self.movie_saving:
+            if self.robot.movieFailed():
+                self.node.get_logger().error(f'Could not film to {self.movie}')
+                self.movie = self.movie_running = self.movie_saving = False
+            elif self.movie_saving and self.robot.movieIsReady():
+                self.node.get_logger().info(f'Film saved to {self.movie}')
+                self.movie_saving = False
         self.steps += 1
         if self.steps % self.score_every == 0:
             self.score(now - self.started, elapsed)

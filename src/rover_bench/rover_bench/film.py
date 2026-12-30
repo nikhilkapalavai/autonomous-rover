@@ -36,8 +36,6 @@ def main():
     camera.publish(Bool(data=False))
     runner.wait(1.0)
     print(f'Filmed {status.run_time - begin:.0f} s, closest gap {status.closest_approach * 100:.0f} cm')
-    # Webots turns the pictures into a video after filming stops.
-    runner.wait(20.0)
 
 
 if __name__ == '__main__':

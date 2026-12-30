@@ -32,6 +32,8 @@ def main():
     parser.add_argument('--margins', choices=['none', 'fixed', 'learned'], default='learned',
                         help='extra space for moving obstacles, custom controller only')
     parser.add_argument('--kind', choices=['normal', 'busy'], default='normal')
+    parser.add_argument('--mapping', action='store_true',
+                        help='the rover finds its own position, starting each room with no map')
     options = parser.parse_args(rclpy.utilities.remove_ros_args(sys.argv)[1:])
 
     done = set()
@@ -41,7 +43,7 @@ def main():
     os.makedirs(os.path.dirname(os.path.abspath(options.out)), exist_ok=True)
 
     rclpy.init()
-    runner = CourseRunner(options.controller, mapping=False)
+    runner = CourseRunner(options.controller, mapping=options.mapping)
     try:
         runner.wait_until_ready()
         for seed in parse_seeds(options.seeds):
@@ -53,6 +55,7 @@ def main():
             pace = run['time'] / (time.monotonic() - started)
             run = {'seed': seed, 'controller': options.controller, 'kind': options.kind,
                    'margins': options.margins if options.controller == 'custom' else None,
+                   'mapping': options.mapping,
                    'shortest_path': round(course.shortest_path, 3), **run}
             with open(options.out, 'a') as file:
                 file.write(json.dumps(run) + '\n')

@@ -3,13 +3,22 @@
 A small indoor robot that maps a room with lidar and drives itself to a goal
 without hitting anything. It is built in simulation first, then as real hardware.
 
+| Crossing a busy room | Following a person |
+| --- | --- |
+| ![The rover crosses a room while orange obstacles move around](docs/media/avoid.gif) | ![The rover follows two orange posts, the legs of a walking person](docs/media/follow.gif) |
+
+Both are Webots recordings, shown at twice real speed. The rover is blue, moving obstacles and
+the person's legs are orange, and the goal is green. There is also a clip of it
+[exploring a room by itself](docs/media/explore.mp4).
+
 ## Status
 
 Everything below works in simulation. The real rover has not been built yet.
 
 - **Goes where you tell it:** "go to the desk, wait 5 seconds, then come back"
 - **Explores and maps** a room it has never seen
-- **Follows a person** using only the lidar
+- **Follows a person** walking slowly, using only the lidar. It kept up in 51 of 56 new rooms
+  in a quick simulator, and in 3 of 4 rooms in Webots.
 - **Avoids obstacles**, including ones that turn, stop and start
 
 [How it works](docs/WALKTHROUGH.md) explains every part.

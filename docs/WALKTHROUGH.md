@@ -231,12 +231,20 @@ show, are in [the results](results/README.md).
 - **Small tests** (`bash scripts/test.sh`) check each part by itself in about 30 seconds.
 - **A quick 2D simulator** (`fast_sim.py`) has no real physics but runs a room in a few
   seconds. It is for tuning only.
-- **Automatic checks** run on GitHub after every push: all the small tests, and 24 busy
-  rooms in the quick simulator.
+- **Automatic checks** run on GitHub after every push: all the small tests, 24 busy rooms
+  and 16 rooms with a person to follow in the quick simulator, and a set of commands.
 - **The replay dashboard** (`docs/dashboard/index.html`) shows every failed run. It is how
   most of the problems described here were found.
 - **The benchmark** runs in Webots with full physics. Rooms 0 to 599 were kept for
   the two official rounds and never used while building or tuning.
+- **The whole system** is checked separately (`MAPPING=true`), because the benchmark supplies
+  the true position. Finding its own way on its own map, the rover crossed 40 of 40 busy
+  practice rooms in Webots. That is a check, not an official result.
+
+**What the benchmark missed.** It scored 98% and 99%, and the rover still failed when someone
+simply used it: commands got lost, it stayed stuck in tight spots, the map jumped, and it
+followed people badly. Every one of those was outside what the benchmark measured. A good
+score only covers what the test looks at, so using the thing like a person would matters too.
 
 **Making the comparison with Nav2 fair took real work.** The first result had Nav2 looking
 terrible, and it was wrong four times over:
@@ -257,6 +265,7 @@ how obstacles are moving, and Nav2's controller only sees where they are now.
 - What does "90% coverage" mean, and what does it not mean?
 - Why did the first version freeze?
 - How do you know the comparison with Nav2 is fair?
+- What did the benchmark miss, and how did you find it?
 - What would break first on a real robot?
 
 Try answering each one out loud without looking. Then ask me about any that feel shaky.

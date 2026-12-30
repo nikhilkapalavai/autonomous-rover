@@ -19,3 +19,10 @@ setsid ros2 launch rover_nav nav.launch.py > "$logs/nav.log" 2>&1 &
 nav=$!
 trap 'kill -INT -- "-$sim" "-$nav" 2>/dev/null; sleep 4; kill -KILL -- "-$sim" "-$nav" 2>/dev/null; true' EXIT
 python3 -m rover_bench.film --seed "$seed" --kind "$kind" --seconds "$seconds" --command "$command"
+# Webots turns the pictures into a video after filming stops, which can take a while.
+echo "Saving the video..."
+for _ in $(seq 180); do
+  grep -qE "Film saved|Could not film" "$logs/sim.log" && break
+  sleep 1
+done
+grep -oE "Film saved.*|Could not film.*" "$logs/sim.log" || { echo "The video was never saved."; exit 1; }
