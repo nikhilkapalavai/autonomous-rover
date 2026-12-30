@@ -43,6 +43,12 @@ ones, even with faster obstacles. These numbers are from the second of two round
     bash scripts/demo.sh                 # type commands to the rover
     bash scripts/demo.sh 1002 follow     # a room with a person to follow
 
+## Add-on in progress: road damage
+
+[`road_damage`](road_damage) looks for cracks and potholes in street photos with GPS and ranks
+stretches of road by repair priority. The detector has not been trained yet, so there are no
+results.
+
 ## Setup
 
 This runs on Windows 11, with ROS 2 inside WSL.

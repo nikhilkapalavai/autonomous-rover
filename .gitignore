@@ -24,3 +24,7 @@ bags/
 
 # Working notes behind the research report
 research_notes/
+
+# Road photos, trained detectors and maps made from them
+road_damage/data/
+*.pt

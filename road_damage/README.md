@@ -1,0 +1,56 @@
+# Road damage from street photos
+
+Finds cracks and potholes in photos taken from a car, works out where each one is, and ranks
+50 m stretches of road by how much they need repair.
+
+**Status:** the code and its tests are written. The detector has not been trained yet, so there
+are no results.
+
+## How it works
+
+1. **Find damage** in each photo with a small YOLO detector: cracks along the road, cracks across
+   it, crocodile cracking and potholes.
+2. **Place it on the map** from the photo's GPS, the direction of travel and where the box sits in
+   the picture.
+3. **Join repeats.** The same pothole shows up in several photos and trips. Each photo's finds are
+   matched to known defects by the method the rover uses to track moving obstacles.
+4. **Rank the road.** Damage counts for more if it is a serious kind, large, or seen again in
+   other photos. The page also shows how often a stretch stays in the worst 10 when the weights
+   are changed at random.
+
+## Choices that keep the results honest
+
+- **Whole blocks of streets are held out for testing.** Neighbouring photos can show the same
+  road, so a random split would put near-copies in both sets and flatter the score.
+- **The confidence cut-off is chosen on separate photos**, then the test photos are scored once.
+- **The error range redraws whole blocks**, because neighbouring photos are not independent.
+
+## Limits
+
+- Positions are a few metres off. GPS is imprecise, and the camera is assumed to sit 1.3 m up,
+  look straight ahead and see a flat road. Being 2 degrees out moves a spot 10 m away by up to 4 m.
+- The detector learns partly from Street View photos and is then used on phone photos, so it
+  may do worse there. That needs its own check on hand-labelled photos.
+- The ranking weights are my judgement. This is not the official Pavement Condition Index.
+- The street photos are from 2024 and 2025, so the map does not show today's road.
+
+## Photos
+
+| Source | Used for | Terms |
+| --- | --- | --- |
+| [RDD2022](https://figshare.com/articles/dataset/21431547) (Arya et al.) | Training and testing | The record states no licence, and the United States photos are from Google Street View. Not copied into this repository. |
+| [KartaView](https://kartaview.org) | The map, because its photos have GPS | CC BY-SA 4.0. Faces and number plates are already blurred. |
+
+## Run it
+
+From this folder, on a computer with a graphics card:
+
+    pip install -r requirements.txt
+    python -m roadcheck.train United_States Japan India Czech      # downloads 2.3 GB
+    python -m roadcheck.evaluate data/runs/roads/weights/best.pt
+    python -m roadcheck.survey data/runs/roads/weights/best.pt 11617281 10423561 10421577 --confidence 0.3
+
+Use the cut-off that `evaluate` prints for `--confidence`. The map is written to
+`data/trips/map.html`.
+
+Tests need only numpy, scipy and pytest: `PYTHONPATH=. python -m pytest test`

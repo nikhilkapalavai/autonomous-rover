@@ -1,0 +1,100 @@
+"""Turns street photos with GPS into a map of road pieces ranked by repair priority.
+
+    python -m roadcheck.survey data/runs/roads/weights/best.pt 11617281 10423561 --confidence 0.3
+"""
+import argparse
+import json
+from pathlib import Path
+
+from roadcheck.fetch import DATA, trip as fetch_trip
+from roadcheck.labels import NAMES
+from roadcheck.merge import certainty, merge
+from roadcheck.place import Camera, Shot, to_degrees, to_metres, while_moving
+from roadcheck.rank import amounts, piece_of, pieces, rank, steadiness
+
+PAGE = Path(__file__).with_name('map.html')
+
+
+def read_trip(folder, origin=None):
+    """Return (shots, records by name, origin) for one downloaded trip."""
+    records = json.loads((Path(folder) / 'trip.json').read_text())
+    where = [(float(r['lat']), float(r['lng'])) for r in records]
+    origin = origin or where[0]
+    shots, by_name = [], {}
+    for record, (lat, lng) in zip(records, where):
+        if record['wayId'] in (None, '', '0'):
+            continue                             # the GPS point could not be tied to a road
+        name = f"{record['sequenceId']}/{int(record['sequenceIndex']):05d}.jpg"
+        shots.append(Shot(name, str(record['sequenceId']), record['wayId'],
+                          *to_metres(lat, lng, origin), float(record['heading'])))
+        by_name[name] = record
+    return while_moving(shots), by_name, origin
+
+
+def build(photos, cameras, records, origin):
+    """photos: a list of (shot, finds). Returns everything the map page shows."""
+    shots = [shot for shot, _ in photos]
+    defects = merge(photos, cameras)
+    centres = pieces(shots)
+    table = amounts(defects, centres)
+    order, scores = rank(table)
+    steady = steadiness(table)
+    members = {}
+    for defect in defects:
+        i = piece_of(defect.road, defect.east, defect.north, centres)
+        members.setdefault(i, []).append(defect)
+
+    def describe(defect):
+        shot, box = max(defect.finds, key=lambda f: f[2])[4:]
+        camera = cameras[shot.trip]
+        return {'kind': NAMES[defect.kind], 'sure': round(certainty(defect), 2),
+                'photos': len(defect.photos), 'chances': defect.chances, 'trips': len(defect.trips),
+                'photo': shot.name, 'taken': records[shot.name]['shotDate'][:10],
+                'box': [round(v, 4) for v in (box.left / camera.width, box.top / camera.height,
+                                              box.right / camera.width, box.bottom / camera.height)]}
+
+    listed = []
+    for place, i in enumerate(order, 1):
+        road, east, north = centres[i]
+        lat, lng = to_degrees(east, north, origin)
+        listed.append({'rank': place if scores[i] > 0 else None, 'score': round(float(scores[i]), 2),
+                       'steady': round(float(steady[i]), 2), 'x': round(east, 1), 'y': round(north, 1),
+                       'lat': round(lat, 6), 'lng': round(lng, 6), 'road': road,
+                       'defects': sorted(map(describe, members.get(i, [])), key=lambda d: -d['sure'])})
+    lines = {}
+    for shot in shots:
+        lines.setdefault(shot.trip, []).append([round(shot.east, 1), round(shot.north, 1)])
+    return {'photos': len(shots), 'trips': len(lines), 'lines': list(lines.values()), 'pieces': listed}
+
+
+def write_page(result, target):
+    # "</" is broken up so nothing in the data can end the script element early
+    data = json.dumps(result, separators=(',', ':')).replace('</', '<\\/')
+    target.write_text(PAGE.read_text(encoding='utf8').replace('/*DATA*/null', data), encoding='utf8')
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('weights')
+    parser.add_argument('trips', nargs='+')
+    parser.add_argument('--confidence', type=float, required=True, help='from roadcheck.evaluate')
+    parser.add_argument('--size', type=int, default=640)
+    parser.add_argument('--device', default=None)
+    args = parser.parse_args()
+    from roadcheck.detect import finds
+    photos, cameras, records, origin = [], {}, {}, None
+    for number in args.trips:
+        folder = fetch_trip(number)
+        shots, by_name, origin = read_trip(folder, origin)
+        records.update(by_name)
+        paths = [folder.parent / shot.name for shot in shots]
+        for shot, (width, height, boxes) in zip(shots, finds(args.weights, paths, args.size,
+                                                             args.device, args.confidence)):
+            cameras[shot.trip] = Camera(width, height)
+            photos.append((shot, boxes))
+    write_page(build(photos, cameras, records, origin), DATA / 'trips' / 'map.html')
+    print(DATA / 'trips' / 'map.html')
+
+
+if __name__ == '__main__':
+    main()

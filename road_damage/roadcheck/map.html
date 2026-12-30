@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Road repair map</title>
+<style>
+:root{color-scheme:light dark;--page:#f9f9f9;--card:#fff;--ink:#191919;--soft:#666;--line:#ddd;--road:#c4c4c4;
+--s0:#fff;--s1:#84b9f3;--s2:#338ced;--s3:#1b64be;--s4:#0e3d7e}
+@media(prefers-color-scheme:dark){:root{--page:#0b0b0b;--card:#191919;--ink:#efefef;--soft:#9c9c9c;--line:#333;--road:#555;
+--s0:#191919;--s1:#1757ac;--s2:#2370cd;--s3:#519ced;--s4:#b6d5f8}}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{max-width:1200px;margin:auto;padding:24px 16px}h1{font-size:24px;margin:0 0 4px}p{margin:0 0 12px;max-width:75ch}
+.soft{color:var(--soft)}.cols{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;margin:16px 0}
+@media(max-width:800px){.cols{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;min-width:0}
+svg.map{width:100%;height:520px;display:block;touch-action:none;cursor:grab}
+.road{fill:none;stroke:var(--road);stroke-width:3;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.piece{stroke:var(--card);stroke-width:2;vector-effect:non-scaling-stroke;cursor:pointer}
+.piece.none{fill:var(--s0);stroke:var(--road);stroke-width:1.5}.piece.on{stroke:var(--ink);stroke-width:3}
+.tag{font-weight:600;fill:var(--ink);paint-order:stroke;stroke:var(--card);pointer-events:none}
+.key{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--soft);margin-top:8px}
+.key i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.shot{position:relative}.shot img{width:100%;display:block;border-radius:4px}
+.shot b{position:absolute;border:2px solid #fff;outline:2px solid #191919;border-radius:2px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--soft);font-weight:500;font-size:13px}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+<h1>Roads to repair first</h1>
+<p id="about" class="soft"></p>
+<div class="cols">
+  <section class="card"><svg class="map" id="map" role="img" aria-label="Map of road pieces, darker where repair is more urgent. The table below lists the same pieces."></svg>
+  <div class="key" id="key"></div></section>
+  <section class="card" id="detail" aria-live="polite"></section>
+</div>
+<section class="card scroll"><table><thead><tr><th>Rank</th><th>Score</th><th>Damage found</th><th>Stays in the worst 10</th><th>Place</th></tr></thead><tbody id="rows"></tbody></table></section>
+<p class="soft" style="margin-top:16px">The score adds up the damage found on about 50 m of road: potholes count 3, crocodile cracking 2 and single cracks 1, adjusted for size and how sure the detector is. It is a first sorting for a person to check, not an official pavement rating. "Stays in the worst 10" is how often the piece keeps its place when those weights are changed at random. Photos: KartaView contributors, CC BY-SA 4.0, with boxes added.</p>
+</main>
+<script type="module">
+const D=/*DATA*/null;
+const $=i=>document.getElementById(i),NS='http://www.w3.org/2000/svg';
+const el=(n,a={},t)=>{const e=document.createElement(n);Object.assign(e,a);if(t!=null)e.textContent=t;return e};
+const sv=(n,a,t)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(t!=null)e.textContent=t;return e};
+const bad=D.pieces.filter(p=>p.score>0),worst=Math.max(...bad.map(p=>p.score),1);
+const step=s=>s<=0?0:Math.min(4,1+Math.floor(4*s/worst));
+$('about').textContent=`${D.photos} photos from ${D.trips} trips. Damage was found on ${bad.length} of ${D.pieces.length} pieces of road.`;
+const all=D.lines.flat(),xs=all.map(p=>p[0]),ys=all.map(p=>-p[1]);
+const map=$('map'),w=Math.max(...xs)-Math.min(...xs)||100,h=Math.max(...ys)-Math.min(...ys)||100,m=Math.max(w,h)*.06;
+let view=[Math.min(...xs)-m,Math.min(...ys)-m,w+2*m,h+2*m];
+D.lines.forEach(l=>map.append(sv('polyline',{class:'road',points:l.map(p=>`${p[0]},${-p[1]}`).join(' ')})));
+const dots=new Map(),tags=[];
+[...D.pieces].reverse().forEach(p=>{const s=step(p.score),c=sv('circle',{class:'piece'+(s?'':' none'),cx:p.x,cy:-p.y});
+ if(s)c.style.fill=`var(--s${s})`;c.append(sv('title',{},p.rank?`Rank ${p.rank}, score ${p.score}`:'No damage found'));
+ c.onclick=()=>show(p);map.append(c);dots.set(p,c)});
+bad.slice(0,10).forEach(p=>{const t=sv('text',{class:'tag'},p.rank);map.append(t);tags.push([p,t])});
+function draw(){map.setAttribute('viewBox',view.join(' '));const b=map.getBoundingClientRect(),u=Math.max(view[2]/b.width,view[3]/b.height);
+ dots.forEach((c,p)=>c.setAttribute('r',(p.score>0?6:4)*u));
+ const shown=[];tags.forEach(([p,t])=>{const clear=shown.every(q=>Math.hypot(q.x-p.x,q.y-p.y)>20*u);t.style.display=clear?'':'none';if(clear)shown.push(p);t.setAttribute('x',p.x+8*u);t.setAttribute('y',-p.y-6*u);t.style.fontSize=13*u+'px';t.style.strokeWidth=3*u})}
+map.onwheel=e=>{e.preventDefault();const q=new DOMPoint(e.clientX,e.clientY).matrixTransform(map.getScreenCTM().inverse()),k=e.deltaY>0?1.2:1/1.2;
+ view=[q.x-(q.x-view[0])*k,q.y-(q.y-view[1])*k,view[2]*k,view[3]*k];draw()};
+let grab=null;map.onpointerdown=e=>{grab=[e.clientX,e.clientY,...view]};window.addEventListener('pointerup',()=>grab=null);
+map.onpointermove=e=>{if(!grab)return;const b=map.getBoundingClientRect(),u=Math.max(view[2]/b.width,view[3]/b.height);
+ view[0]=grab[2]-(e.clientX-grab[0])*u;view[1]=grab[3]-(e.clientY-grab[1])*u;draw()};
+$('key').append(...[[0,'none found'],[1,'low'],[2,''],[3,''],[4,'most urgent']].map(([s,t])=>{const x=el('span'),i=el('i');i.style.background=`var(--s${s})`;
+ if(!s)i.style.border='1.5px solid var(--road)';x.append(i,t);return x}),el('span',{},'Scroll to zoom, drag to move'));
+function show(p){dots.forEach((c,q)=>c.classList.toggle('on',q===p));const box=$('detail');
+ box.replaceChildren(el('h2',{style:'font-size:18px;margin:0 0 8px'},p.rank?`Rank ${p.rank}`:'No damage found'));
+ if(!p.defects.length)return;let n=0;const holder=el('div'),nav=el('div',{style:'display:flex;gap:8px;align-items:center;margin-top:8px'});
+ const paint=()=>{const d=p.defects[n],s=el('div',{className:'shot'}),i=el('img',{src:d.photo,alt:`Street photo with a ${d.kind} marked`}),b=el('b');
+  const [l,t,r,o]=d.box;b.style.cssText=`left:${l*100}%;top:${t*100}%;width:${(r-l)*100}%;height:${(o-t)*100}%`;s.append(i,b);
+  holder.replaceChildren(s,el('p',{style:'margin:8px 0 0'},`${d.kind[0].toUpperCase()+d.kind.slice(1)}, seen in ${d.photos} of ${d.chances} photos that should show it, on ${d.trips} trip${d.trips>1?'s':''}. Certainty ${Math.round(d.sure*100)}%.`),el('p',{className:'soft',style:'margin:0'},`Photo taken ${d.taken}`));
+  label.textContent=`${n+1} of ${p.defects.length}`};
+ const label=el('span'),go=k=>()=>{n=(n+k+p.defects.length)%p.defects.length;paint()};
+ if(p.defects.length>1)nav.append(el('button',{onclick:go(-1)},'Previous'),label,el('button',{onclick:go(1)},'Next'));
+ box.append(holder,nav);paint()}
+bad.forEach(p=>{const tr=el('tr'),k={};p.defects.forEach(d=>k[d.kind]=(k[d.kind]||0)+1);const b=el('button',{onclick:()=>{show(p);$('detail').scrollIntoView({block:'nearest'})}},p.rank),c=el('td');c.append(b);
+ tr.append(c,el('td',{},p.score.toFixed(1)),el('td',{},Object.entries(k).map(([a,n])=>`${n} × ${a}`).join(', ')),el('td',{},Math.round(p.steady*100)+'%'));
+ const a=el('td');a.append(el('a',{href:`https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lng}#map=19/${p.lat}/${p.lng}`,target:'_blank',rel:'noopener'},`${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`));tr.append(a);$('rows').append(tr)});
+new ResizeObserver(draw).observe(map);if(D.pieces.length)show(D.pieces[0]);
+</script>
+</body>
+</html>

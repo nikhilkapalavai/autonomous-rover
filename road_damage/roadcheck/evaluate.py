@@ -1,0 +1,56 @@
+"""Scores the trained detector on United States streets it has never seen.
+
+    python -m roadcheck.evaluate data/runs/roads/weights/best.pt
+
+The confidence cut-off is chosen on the "choose" photos first. The test photos are then
+scored once with that cut-off.
+"""
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+
+from roadcheck.detect import finds
+from roadcheck.fetch import DATA
+from roadcheck.labels import KINDS, NAMES, block_of, read_labels
+from roadcheck.score import best_confidence, count, f1, f1_range
+
+
+def load(part, weights, **options):
+    photos = [Path(line) for line in (DATA / f'{part}.txt').read_text().splitlines()]
+    pairs = []
+    for photo, (_, _, found) in zip(photos, finds(weights, photos, **options)):
+        label = photo.parents[1] / 'annotations' / 'xmls' / (photo.stem + '.xml')
+        pairs.append((found, read_labels(label.read_text(encoding='utf8'))[2]))
+    return photos, pairs
+
+
+def report(photos, pairs, cut):
+    counts = np.array([count([b for b in found if b.confidence >= cut], labelled)
+                       for found, labelled in pairs])
+    total = counts.sum(axis=0)
+    low, high = f1_range(counts, [block_of(p.name) for p in photos])
+    return {'photos': len(photos), 'confidence': round(cut, 2), 'f1': float(f1(total.sum(axis=0))),
+            'f1_low': float(low), 'f1_high': float(high),
+            'kinds': {NAMES[k]: dict(zip(('found', 'false_alarms', 'missed'), map(int, total[i])),
+                                     f1=float(f1(total[i]))) for i, k in enumerate(KINDS)}}
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('weights')
+    parser.add_argument('--size', type=int, default=640)
+    parser.add_argument('--device', default=None)
+    parser.add_argument('--save', type=Path)
+    args = parser.parse_args()
+    options = {'size': args.size, 'device': args.device}
+    cut = best_confidence(load('choose', args.weights, **options)[1])
+    result = report(*load('test', args.weights, **options), cut)
+    print(json.dumps(result, indent=2))
+    if args.save:
+        args.save.write_text(json.dumps(result, indent=2) + '\n')
+
+
+if __name__ == '__main__':
+    main()
