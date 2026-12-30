@@ -8,8 +8,10 @@
     /nav_state  ->  "arrived" on reaching a goal; "following", "hidden" or "lost"
                     while following someone
 
-Send an empty message on /cancel_goal to stop, or on /forget_movers to clear what
-it has learned about moving obstacles.
+Send the current time on /cancel_goal to stop. Messages on different topics can arrive
+in the wrong order, so a cancel sent before the newest goal is ignored.
+Send an empty message on /forget_movers to clear what it has learned about moving
+obstacles.
 
 Set the parameter decision_log to a file name to record every decision, which
 helps explain why the rover did something.
@@ -27,7 +29,7 @@ from rclpy.action import ActionClient
 from rclpy.node import Node
 from rclpy.time import Time
 from sensor_msgs.msg import LaserScan
-from std_msgs.msg import Bool, Empty, String
+from std_msgs.msg import Bool, Empty, Header, String
 from tf2_ros import Buffer, TransformException, TransformListener
 
 from rover_nav.avoidance import choose_command
@@ -70,6 +72,7 @@ class NavigatorNode(Node):
         self.people = None
         self.last_state = None
         self.goal = None
+        self.job_time = 0.0  # when the newest goal or follow request was made
         self.route = None
         self.planning = False
         self.plan_time = -math.inf
@@ -89,17 +92,23 @@ class NavigatorNode(Node):
         self.state_publisher = self.create_publisher(String, 'nav_state', 10)
         self.create_subscription(PoseStamped, 'goal_pose', self.on_goal, 1)
         self.create_subscription(Bool, 'follow', self.on_follow, 1)
-        self.create_subscription(Empty, 'cancel_goal', lambda _: self.finish('Goal cancelled'), 1)
+        self.create_subscription(Header, 'cancel_goal', self.on_cancel, 1)
         self.create_subscription(Empty, 'forget_movers', lambda _: self.forget(), 1)
         self.create_subscription(Odometry, 'odom', self.on_odometry, 5)
         self.create_subscription(LaserScan, 'scan', self.on_scan, 1)
 
     def on_follow(self, message):
-        if message.data and self.follower is None:
-            self.follower, self.people = Follower(), ObjectTracker(find_people)
-        elif not message.data and self.follower is not None:
+        if message.data:
+            self.job_time = self.get_clock().now().nanoseconds / 1e9
+            self.goal = self.route = None
+            if self.follower is None:
+                self.follower, self.people = Follower(), ObjectTracker(find_people)
+        elif self.follower is not None:
             self.finish('Stopped following')
-        self.goal = self.route = None
+
+    def on_cancel(self, message):
+        if Time.from_msg(message.stamp).nanoseconds / 1e9 > self.job_time:
+            self.finish('Goal cancelled')
 
     def announce(self, state):
         if state != self.last_state or state == 'arrived':
@@ -109,6 +118,7 @@ class NavigatorNode(Node):
     def on_goal(self, message):
         self.follower = None
         self.goal = message
+        self.job_time = Time.from_msg(message.header.stamp).nanoseconds / 1e9
         self.route = None
         self.planning = False
         self.plan_time = -math.inf

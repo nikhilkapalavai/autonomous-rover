@@ -18,7 +18,7 @@ from nav_msgs.msg import OccupancyGrid
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from rclpy.time import Time
-from std_msgs.msg import Bool, Empty, String
+from std_msgs.msg import Bool, Header, String
 from tf2_ros import Buffer, TransformException, TransformListener
 
 from rover_nav.commands import HOME
@@ -44,6 +44,7 @@ class MissionNode(Node):
         self.current = None
         self.started = 0.0
         self.arrived = False
+        self.target = (0.0, 0.0)
         self.map = None
         self.unreachable = []
         self.exploring_to = None
@@ -52,7 +53,7 @@ class MissionNode(Node):
         self.tf_listener = TransformListener(self.tf_buffer, self)
         self.answers = self.create_publisher(String, 'say', 10)
         self.goals = self.create_publisher(PoseStamped, 'goal_pose', 1)
-        self.cancels = self.create_publisher(Empty, 'cancel_goal', 1)
+        self.cancels = self.create_publisher(Header, 'cancel_goal', 1)
         self.follows = self.create_publisher(Bool, 'follow', 1)
         self.create_subscription(String, 'command', self.on_command, 10)
         self.create_subscription(String, 'nav_state', self.on_nav_state, 10)
@@ -66,7 +67,9 @@ class MissionNode(Node):
         self.map = message
 
     def on_nav_state(self, message):
-        if message.data == 'arrived':
+        # News of the last arrival can come in just after a new goal is sent.
+        here = self.position()
+        if message.data == 'arrived' and here and math.dist(here[:2], self.target) < 0.5:
             self.arrived = True
 
     def on_command(self, message):
@@ -93,9 +96,11 @@ class MissionNode(Node):
             return None
 
     def stop_moving(self):
-        self.follows.publish(Bool(data=False))
-        self.cancels.publish(Empty())
+        self.cancel_drive()
         self.steps, self.current = [], None
+
+    def cancel_drive(self):
+        self.cancels.publish(Header(stamp=self.get_clock().now().to_msg()))
 
     def drive_to(self, point):
         goal = PoseStamped()
@@ -104,6 +109,7 @@ class MissionNode(Node):
         goal.pose.position.x, goal.pose.position.y = (float(v) for v in point[:2])
         goal.pose.orientation.w = 1.0
         self.arrived = False
+        self.target = (goal.pose.position.x, goal.pose.position.y)
         self.started = self.now()
         self.goals.publish(goal)
 
@@ -188,7 +194,7 @@ class MissionNode(Node):
             self.unreachable.append(self.exploring_to)
         place = next_place(self.room(here), self.explore_rule, self.unreachable)
         if place is None:
-            self.cancels.publish(Empty())
+            self.cancel_drive()
             self.say('Finished exploring. The map is complete.')
             self.current = None
             return

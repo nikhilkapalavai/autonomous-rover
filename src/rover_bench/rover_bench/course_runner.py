@@ -15,7 +15,7 @@ from rover_interfaces.msg import RunStatus
 from rover_interfaces.srv import LoadCourse
 from rover_nav.navigator_node import pose_of, to_outer, to_rover
 from slam_toolbox.srv import Reset
-from std_msgs.msg import Empty
+from std_msgs.msg import Empty, Header
 from tf2_ros import Buffer, TransformException, TransformListener
 
 GOAL_RADIUS = 0.20
@@ -35,7 +35,7 @@ class CourseRunner(Node):
         self.status = None
         self.create_subscription(RunStatus, 'run_status', self.on_status, 10)
         self.goal_publisher = self.create_publisher(PoseStamped, 'goal_pose', 1)
-        self.cancel_publisher = self.create_publisher(Empty, 'cancel_goal', 1)
+        self.cancel_publisher = self.create_publisher(Header, 'cancel_goal', 1)
         self.forget_publisher = self.create_publisher(Empty, 'forget_movers', 1)
         self.start_publisher = self.create_publisher(Empty, 'start_course', 1)
         self.load_client = self.create_client(LoadCourse, 'load_course')
@@ -165,7 +165,7 @@ class CourseRunner(Node):
 
     def cancel(self):
         if self.controller == 'custom':
-            self.cancel_publisher.publish(Empty())
+            self.cancel_publisher.publish(Header(stamp=self.get_clock().now().to_msg()))
         elif self.nav2_handle is not None and not self.nav2_done:
             self.nav2_handle.cancel_goal_async()
 
