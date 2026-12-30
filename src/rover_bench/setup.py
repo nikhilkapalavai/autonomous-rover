@@ -24,6 +24,7 @@ setup(
         'benchmark = rover_bench.benchmark:main',
         'dashboard = rover_bench.dashboard:main',
         'map_and_drive = rover_bench.map_and_drive:main',
+        'map_check = rover_bench.map_check:main',
         'mission_check = rover_bench.mission_check:main',
         'report = rover_bench.report:main',
         'wander_check = rover_bench.wander_check:main',

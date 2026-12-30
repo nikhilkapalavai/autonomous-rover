@@ -46,6 +46,18 @@ log showed it moving while its map position stayed at exactly (0, 0). SLAM Toolb
 only refreshed the time on that position after processing a new scan, so every
 program was steering with old data. One setting, `restamp_tf`, fixed it.
 
+**A worse one, found late.** In 2 of 18 practice rooms the map suddenly jumped about 3 m, and
+saved places went with it. When SLAM Toolbox thinks it recognises a place, it shifts the map
+to line the views up. This is called *loop closure*, and it removes drift that builds up over
+a long drive. By default it searches an area 8 m wide, which suits an office building. In a
+6 m room, one box can look a lot like another. The wheels and gyro only drift about 10 cm
+here, so a match metres away has to be wrong. Now it searches 1 m. In room 1010 the map
+jumped in 6 of 6 tries before the change and in 0 of 6 after it.
+
+The official benchmark could not have caught this, because there the simulator supplies the
+true position. That keeps the comparison about avoidance alone, but it also hides mapping
+mistakes. `map_check` measures them separately: the typical worst error in a room is 5 cm.
+
 ## 3. What is moving?
 
 **File:** `rover_nav/tracking.py`

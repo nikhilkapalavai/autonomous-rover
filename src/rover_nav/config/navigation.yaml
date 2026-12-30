@@ -26,6 +26,10 @@ slam_toolbox:
     stack_size_to_use: 40000000
     use_scan_matching: true
     do_loop_closing: true
+    # Changed from 8 m, which suits large buildings. When it recognises a place, this is how
+    # wide an area it searches to line the views up. The wheels and gyro drift about 10 cm
+    # in a room, so a match metres away is a mistake, and it used to ruin the whole map.
+    loop_search_space_dimension: 1.0
 
 planner_server:
   ros__parameters:

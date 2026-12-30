@@ -18,8 +18,8 @@ from slam_toolbox.srv import SaveMap
 from std_msgs.msg import String
 
 
-def explore(runner, seconds):
-    """Wander around so the lidar sees the whole room."""
+def wander(runner):
+    """Start wandering around. Returns a function that stops it."""
     wanderer = Wanderer()
     publisher = runner.create_publisher(TwistStamped, 'cmd_vel_raw', 1)
 
@@ -31,10 +31,19 @@ def explore(runner, seconds):
         publisher.publish(command)
 
     subscription = runner.create_subscription(LaserScan, 'scan', on_scan, 1)
+
+    def stop():
+        runner.destroy_subscription(subscription)
+        publisher.publish(TwistStamped())
+        runner.wait(1.0)
+    return stop
+
+
+def explore(runner, seconds):
+    """Wander around so the lidar sees the whole room."""
+    stop = wander(runner)
     runner.wait(seconds)
-    runner.destroy_subscription(subscription)
-    publisher.publish(TwistStamped())
-    runner.wait(1.0)
+    stop()
 
 
 def main():
