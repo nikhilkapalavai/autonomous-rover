@@ -1,22 +1,48 @@
 # Results
 
-## Round 2 (provisional)
+## Both rounds at a glance
+
+Rooms where the rover reached its goal, on rooms never used while building or tuning.
+
+| Method | Round 1, busy | Round 2, busy | Round 1, normal | Round 2, normal |
+| --- | --- | --- | --- | --- |
+| Nav2 (MPPI) | 92.7% | 92.0% | 98% | 97% |
+| Custom, learned margin | 98.0% | 99.3% | 97% | 98% |
+| Custom, fixed margin | 99.0% | 99.0% | | |
+| Custom, no extra margin | 98.7% | 97.0% | | |
+
+Each busy figure is from 300 rooms and each normal figure from 100.
+
+## Round 2
 
 Code version `fb7e36f`. Busy rooms 300 to 599 and normal rooms 300 to 399, all new.
 The full table is in [round2/table.md](round2/table.md).
 
-**These numbers may still change.** In 380 of the 1,400 runs, the laptop could not keep the
-simulator at 0.9 times real speed or better, as it did for every run in round 1. Those runs
-are being repeated. They were chosen by speed alone, not by result, and both sets of numbers
-will be reported.
-
 ![Success and collision rates](round2/rates.png)
 
-- In busy rooms, the custom planner with learned margins reached the goal in 99.3% of rooms
-  and Nav2 in 92.0%. Only the custom planner succeeded in 23 rooms, and only Nav2 did in 1.
-- In normal rooms it was 99% against 96%, which could easily be luck.
-- The three custom versions reached 97.7% (no margin), 99.7% (fixed) and 99.3% (learned).
-  Learned against no margin was 7 rooms to 2, which could also be luck.
+**What it shows**
+
+- The custom planner beat Nav2 in busy rooms again. Only the custom planner succeeded in
+  23 rooms, and only Nav2 did in 1. Luck alone would do that less than 0.1% of the time.
+- In normal rooms there was again no real difference.
+- The learned margin did no better than the fixed one.
+- The learned margin beat no margin in 8 rooms and lost in 1. Luck would give a split that
+  uneven about 4% of the time. That is a hint and not proof: round 1 leaned the other way
+  (4 rooms to 6), and several comparisons were made, so one was likely to look good by luck.
+
+**What it does not show**
+
+- Whether the changes made after round 1 helped. Collisions were too rare in both rounds,
+  and the rooms were different.
+
+**Repeated runs.** In 380 of the 1,400 runs, the laptop could not keep the simulator at 0.9
+times real speed, as it did for every run in round 1. Each was repeated until it had a run at
+normal speed, and the first such run was used. Runs were chosen by speed alone, not by result.
+Eight of the 380 results changed: six got worse and two got better.
+The numbers before the repeats are in
+[round2_as_recorded/table.md](round2_as_recorded/table.md), and the conclusion about Nav2 is
+the same with either set. The hint about the learned margin is weaker without the repeats:
+7 rooms to 2, or an 18% chance of luck.
 
 ## Round 1
 

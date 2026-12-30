@@ -21,13 +21,12 @@ while building it:
 
 | | 300 busy rooms | 100 normal rooms |
 | --- | --- | --- |
-| My planner, with learned margins | 98.0% | 97% |
-| Nav2 (its MPPI controller) | 92.7% | 98% |
+| My planner, with learned margins | 99.3% | 98% |
+| Nav2 (its MPPI controller) | 92.0% | 97% |
 
 My planner estimates how obstacles are moving and this Nav2 setup does not, which is
-probably most of the difference in busy rooms. The learned margins did not measurably
-help. These are from round 1. A second round, on 300 new rooms, gave a similar picture, but
-some of its runs are being repeated because the laptop was running slowly.
+probably most of the difference in busy rooms. The learned margins did no better than fixed
+ones. These numbers are from the second of two rounds, and the first gave the same picture.
 [Full results and what went wrong](docs/results/README.md).
 
 ## Try it

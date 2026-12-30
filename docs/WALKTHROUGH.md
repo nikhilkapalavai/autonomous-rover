@@ -172,9 +172,13 @@ person walking at normal speed is much faster than the rover.
 
 ## 8. What the official test showed
 
-In 300 busy rooms, the custom planner reached the goal 98.0% of the time and Nav2 92.7%.
-In 100 normal rooms there was no real difference. The details, and what the test does
-*not* show, are in [the results](results/README.md).
+The test was run twice, on different rooms each time. In 300 busy rooms, the custom planner
+reached the goal 98.0% of the time in round 1 and 99.3% in round 2. Nav2 reached it 92.7%
+and 92.0% of the time. In 100 normal rooms there was no real difference in either round.
+
+The learned margin is not proven to help. It did no better than a fixed margin, and only
+round 2 hinted that it beats no margin at all. The details, and what the test does *not*
+show, are in [the results](results/README.md).
 
 ## 9. How it is tested
 
@@ -185,8 +189,8 @@ In 100 normal rooms there was no real difference. The details, and what the test
   rooms in the quick simulator.
 - **The replay dashboard** (`docs/dashboard/index.html`) shows every failed run. It is how
   most of the problems described here were found.
-- **The benchmark** runs in Webots with full physics. Rooms 0 to 299 were never used
-  while building anything.
+- **The benchmark** runs in Webots with full physics. Rooms 0 to 599 were kept for
+  the two official rounds and never used while building or tuning.
 
 **Making the comparison with Nav2 fair took real work.** The first result had Nav2 looking
 terrible, and it was wrong four times over:
