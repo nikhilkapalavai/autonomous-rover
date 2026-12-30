@@ -62,6 +62,17 @@ class Walker:
 
 
 @dataclass(frozen=True)
+class Sped:
+    """Another obstacle, played faster. For testing on behaviour nothing was tuned for."""
+
+    mover: object
+    times: float
+
+    def at(self, time):
+        return self.mover.at(time * self.times)
+
+
+@dataclass(frozen=True)
 class Leg:
     """One lower leg of a person walking along a path."""
 

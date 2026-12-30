@@ -13,6 +13,10 @@ Rooms where the rover reached its goal, on rooms never used while building or tu
 
 Each busy figure is from 300 rooms and each normal figure from 100.
 
+These results are for the code versions named below. The planner has changed since: it can
+now get out of tight spots it used to stay stuck in. These rooms never tested that, because
+the rover always starts them in the open.
+
 ## Round 2
 
 Code version `fb7e36f`. Busy rooms 300 to 599 and normal rooms 300 to 399, all new.

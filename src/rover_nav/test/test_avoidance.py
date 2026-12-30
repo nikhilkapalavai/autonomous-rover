@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from rover_nav.avoidance import Choice, Settings, choose_command, gaps, predict
+from rover_nav.escape import ESCAPING
 
 AHEAD = np.array([(0.0, 0.0), (3.0, 0.0)])
 
@@ -78,23 +79,31 @@ def test_gets_out_of_the_way_of_something_coming_from_the_side():
     assert smallest > 0.02
 
 
-def test_can_always_stop_in_time():
-    """Whatever it picks, braking a moment later must still avoid the obstacles."""
-    settings = Settings()
+@pytest.mark.parametrize('settings', [Settings(), ESCAPING])
+def test_can_always_stop_in_time(settings):
+    """Whatever it picks, braking a moment later must still keep the margin.
+
+    When escaping from something already inside the margin, it must not get any closer.
+    """
     random = np.random.default_rng(0)
     checked = 0
     for _ in range(300):
         points = random.uniform(-1.5, 1.5, (60, 2))
         speed, turn = random.uniform(-0.2, 0.3), random.uniform(-1.5, 1.5)
-        choice = choose_command(speed, turn, points, AHEAD)
+        choice = choose_command(speed, turn, points, AHEAD, settings=settings)
         if choice.blocked:
             continue
         checked += 1
         path = predict(speed, turn, np.array([choice.speed]), np.array([choice.turn]), settings)
         gap = gaps(*path, points.astype(np.float32), np.zeros((60, 2)), settings)[0]
+        still = np.zeros((1, 1))
+        gap_now = gaps(still, still, still, points.astype(np.float32), np.zeros((60, 2)), settings)[0, 0]
         speed_then = speed + min(max(choice.speed - speed, -0.15), 0.15)
         steps = int((abs(speed_then) / settings.accel + settings.reaction_time) / settings.time_step)
-        assert (gap[:steps] >= settings.margin).all()
+        margin = settings.margin
+        if settings.leave_tight_spots:
+            margin = min(margin, max(gap_now - 1e-3, 0.01))
+        assert (gap[:steps] >= margin).all()
     assert checked > 50
 
 

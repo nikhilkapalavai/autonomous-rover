@@ -48,6 +48,7 @@ class Settings:
     reaction_time: float = 0.3  # how long it may take to change its mind
     delay: float = 0.15  # from the lidar measuring to the wheels responding
     comfortable_gap: float = 0.25
+    leave_tight_spots: bool = False  # when already too close, allow moves that get no closer
     sensor_range: float = 1.2  # further than it can get in the time it looks ahead
 
     # What makes a curve good. Bigger numbers matter more.
@@ -189,7 +190,14 @@ def choose_command(speed, turn, points, route, velocities=None, movers=None,
 
     # 3. Drop options that hit something before the rover could change its mind
     # and stop.
-    hits = gap < s.margin
+    margin = s.margin
+    if s.leave_tight_spots:
+        # No closer than now. Allowing even a few millimetres would add up, decision
+        # after decision, to a crash.
+        still = np.zeros((1, 1))
+        gap_now = gaps(still, still, still, points, np.zeros_like(points), s)[0, 0]
+        margin = min(margin, max(gap_now - 1e-4, 0.01))
+    hits = gap < margin
     first_hit = np.where(hits.any(axis=1), (hits.argmax(axis=1) + 1) * s.time_step, np.inf)
     committed = np.array([s.reaction_time + s.delay])
     stop_time = np.maximum(np.abs(ramp(speed, speeds, s.accel, committed, s.delay)) / s.accel,
@@ -232,7 +240,10 @@ def choose_command(speed, turn, points, route, velocities=None, movers=None,
     slowness = hurry * (1 - speeds / s.max_speed)
 
     # A small push against doing nothing, or it can settle beside an obstacle.
-    idle = (np.abs(speeds) < 0.03) & (np.abs(turns) < 0.1)
+    # Turning on the spot only counts as doing something if it helps to face the target.
+    toward = math.atan2(target[1], target[0])
+    facing = np.abs(np.angle(np.exp(1j * (heading[:, middle] - toward))))
+    idle = (np.abs(speeds) < 0.03) & (facing > abs(toward) - 0.1)
 
     cost = (s.weight_target * target_gap + s.weight_heading * off_heading
             + s.weight_route * off_route + s.weight_gap * tightness

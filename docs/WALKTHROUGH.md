@@ -92,6 +92,18 @@ touching anything for longest.
 "forward" a tenth of a second later, then "reverse" again. Speeding up takes time, so it
 went nowhere while the obstacle kept coming. Changing its mind now costs a little.
 
+**Getting out of tight spots** (`escape.py`). The official test starts every room in the
+open, so it never showed this problem: after exploring, the rover could park 8 cm from
+something and never leave. Two things held it there. Turning slowly on the spot counted as
+"doing something", so it twisted left and right forever. And once it was inside the 5 cm
+limit, every move counted as too close, even moving away. Now turning only counts if it
+helps the rover face its route. If it hasn't moved 20 cm in 8 seconds, it heads for open
+space, and may make any move that brings it no closer to anything. In 200 tight starting
+spots in the quick simulator, the number it never left fell from 7 to 1.
+
+The first version of this fix allowed moves up to 5 mm closer, to be lenient. A test caught
+it: 5 mm per decision, ten decisions a second, adds up to a crash.
+
 **Allowing for delay.** The wheels respond about 0.1 seconds after a command. At full
 speed that is 3 cm, so predictions start from where the rover will be by then.
 
@@ -143,6 +155,12 @@ stops. It is short on purpose, so it is easy to be sure it is right.
 
 **Go somewhere** (`commands.py`, `mission_node.py`). "Go to the desk, then come back"
 becomes a list of steps. Every step is checked before the rover moves.
+
+*A bug worth knowing about:* a new command sends two messages, "cancel the old drive" and
+"go here". They travel on different ROS topics, and ROS does not promise the order they
+arrive in. Sometimes the cancel came second and wiped out the new goal, so the rover said
+"Going to the desk" and sat still. Now each message carries the time it was sent, and a
+cancel older than the goal is ignored.
 
 **Knowing when to ask** (`meaning.py`, `dialogue.py`). People don't always use the exact
 phrases it knows. For anything else, a small model gives every possible meaning a

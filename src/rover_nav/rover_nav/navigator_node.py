@@ -32,7 +32,8 @@ from sensor_msgs.msg import LaserScan
 from std_msgs.msg import Bool, Empty, Header, String
 from tf2_ros import Buffer, TransformException, TransformListener
 
-from rover_nav.avoidance import choose_command
+from rover_nav.avoidance import Settings, choose_command
+from rover_nav.escape import ESCAPING, Escape
 from rover_nav.follow import Follower, find_people
 from rover_nav.margins import FIXED_MARGINS, LearnedMargins
 from rover_nav.scan import scan_to_points
@@ -62,8 +63,8 @@ class NavigatorNode(Node):
     def __init__(self):
         super().__init__('navigator')
         self.goal_tolerance = self.declare_parameter('goal_tolerance', 0.12).value
-        self.stuck_time = self.declare_parameter('stuck_time', 8.0).value
-        self.escape_time = self.declare_parameter('escape_time', 3.0).value
+        self.escape = Escape(self.declare_parameter('stuck_time', 8.0).value,
+                             self.declare_parameter('escape_time', 3.0).value)
 
         log = self.declare_parameter('decision_log', '').value
         self.decision_log = open(log, 'w') if log else None
@@ -80,9 +81,6 @@ class NavigatorNode(Node):
         self.margin_type = self.declare_parameter('margins', 'learned').value
         self.tracker = ObjectTracker()
         self.margins = LearnedMargins()
-        self.progress = None  # (time, x, y) when the rover last got somewhere new
-        self.escape_until = -math.inf
-        self.escape_point = None
         self.last_choice = None
 
         self.tf_buffer = Buffer()
@@ -122,8 +120,7 @@ class NavigatorNode(Node):
         self.route = None
         self.planning = False
         self.plan_time = -math.inf
-        self.progress = None
-        self.escape_until = -math.inf
+        self.escape.reset()
 
     def forget(self):
         """Clear everything learned about moving obstacles."""
@@ -189,8 +186,9 @@ class NavigatorNode(Node):
                     self.drive(0.0, 0.0)
                     return
                 route = to_rover(self.route, on_map)
+        settings = ESCAPING if self.escape.active(now) else Settings()
         choice = choose_command(self.speed, self.turn, points, route, velocities, movers, margins,
-                                last=self.last_choice)
+                                settings, self.last_choice)
         self.last_choice = choice
         self.drive(choice.speed, choice.turn)
         if self.decision_log:
@@ -200,7 +198,7 @@ class NavigatorNode(Node):
                 'pose': [round(v, 3) for v in on_map],
                 'moving': [round(self.speed, 3), round(self.turn, 3)],
                 'command': [round(choice.speed, 3), round(choice.turn, 3)],
-                'blocked': choice.blocked, 'escaping': now < self.escape_until,
+                'blocked': choice.blocked, 'escaping': self.escape.active(now),
                 'route': np.round(np.asarray(route)[:40:5], 2).tolist()}) + '\n')
             self.decision_log.flush()
 
@@ -210,7 +208,7 @@ class NavigatorNode(Node):
         self.announce(self.follower.state)
         if place is None:
             self.goal = self.route = None
-            self.progress = None
+            self.escape.reset()
             return
         goal = PoseStamped()
         goal.header.frame_id = 'map'
@@ -220,25 +218,13 @@ class NavigatorNode(Node):
 
     def escape_route(self, points, on_map, now):
         """If the rover hasn't moved for a while, head for the most open space."""
-        if self.progress is None or math.dist(on_map[:2], self.progress[1:]) > 0.2:
-            self.progress = (now, *on_map[:2])
-        if now < self.escape_until:
-            return to_rover([on_map[:2], self.escape_point], on_map)
-        if now - self.progress[0] < self.stuck_time or len(points) == 0:
+        before = self.escape.active(now)
+        route = self.escape.route(on_map, points, now)
+        if route is None:
             return None
-        self.get_logger().info('Not getting anywhere, moving to open space')
-        distance = np.hypot(points[:, 0], points[:, 1])
-        angle = np.arctan2(points[:, 1], points[:, 0])
-        directions = np.linspace(-math.pi, math.pi, 24, endpoint=False)
-        apart = np.abs(np.angle(np.exp(1j * (angle[:, None] - directions))))
-        room = np.where(apart < 0.3, distance[:, None], np.inf).min(axis=0)
-        best = directions[int(np.argmax(np.where(np.isfinite(room), room, 0)))]
-        reach = min(float(room.max()), 0.8)
-        ahead = np.array([[reach * math.cos(best), reach * math.sin(best)]])
-        self.escape_point = tuple(to_outer(ahead, on_map)[0])
-        self.escape_until = now + self.escape_time
-        self.progress = (now, *on_map[:2])
-        return to_rover([on_map[:2], self.escape_point], on_map)
+        if not before:
+            self.get_logger().info('Not getting anywhere, moving to open space')
+        return to_rover(route, on_map)
 
     def request_route(self, now):
         self.plan_time = now

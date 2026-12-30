@@ -13,13 +13,15 @@ import os
 import statistics
 import sys
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import replace
 
 import numpy as np
 
 from rover_nav.avoidance import Settings, choose_command
+from rover_nav.escape import ESCAPING, Escape
 from rover_nav.margins import FIXED_MARGINS, LearnedMargins
 from rover_nav.tracking import ObjectTracker
-from rover_sim.course import KINDS, make_course
+from rover_sim.course import KINDS, Sped, make_course
 from rover_sim.fast_sim import FastSim, SeenMap
 from rover_sim.geometry import rover_clearance
 
@@ -37,11 +39,12 @@ def describe_hit(sim):
 
 def drive(job):
     """Drive one room. Returns (seed, result, time, path efficiency, closest gap)."""
-    seed, kind, margin_type, settings = job
+    seed, kind, margin_type, settings, mover_speed = job
     course = make_course(seed, kind)
+    course = replace(course, movers=tuple(Sped(mover, mover_speed) for mover in course.movers))
     sim, seen = FastSim(course), SeenMap(course)
     tracker, learned = ObjectTracker(), LearnedMargins()
-    route, step, choice = None, 0, None
+    route, step, choice, escape = None, 0, None, Escape()
     while sim.time < TIME_LIMIT:
         points = sim.scan_points()
         world = sim.to_world(points)
@@ -62,8 +65,10 @@ def drive(job):
         if route is None:
             sim.step(0.0, 0.5)
         else:
-            choice = choose_command(sim.speed, sim.turn, points, sim.to_rover(route),
-                                    velocities, moving, margins, settings, choice)
+            way = escape.route((sim.x, sim.y, sim.heading), points, sim.time) or route
+            choice = choose_command(sim.speed, sim.turn, points, sim.to_rover(way),
+                                    velocities, moving, margins,
+                                    ESCAPING if escape.active(sim.time) else settings, choice)
             sim.step(choice.speed, choice.turn)
         if sim.closest <= 0:
             return seed, describe_hit(sim), sim.time, 0.0, 0.0
@@ -79,6 +84,8 @@ def main():
     parser.add_argument('--count', type=int, default=24)
     parser.add_argument('--kind', choices=KINDS[:2], default='busy')
     parser.add_argument('--margins', choices=['none', 'fixed', 'learned'], default='learned')
+    parser.add_argument('--mover-speed', type=float, default=1.0,
+                        help='play the moving obstacles this many times faster')
     parser.add_argument('--min-success', type=int, default=0, help='fail if fewer rooms succeed')
     parser.add_argument('--set', nargs='*', default=[], metavar='name=value',
                         help='try different planner settings, such as margin=0.06 delay=0')
@@ -87,7 +94,7 @@ def main():
 
     changes = {name: float(value) for name, value in (item.split('=') for item in options.set)}
     settings = Settings(**changes)
-    jobs = [(seed, options.kind, options.margins, settings)
+    jobs = [(seed, options.kind, options.margins, settings, options.mover_speed)
             for seed in range(options.first, options.first + options.count)]
     with ProcessPoolExecutor(options.workers) as pool:
         runs = list(pool.map(drive, jobs))
