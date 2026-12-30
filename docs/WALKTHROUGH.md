@@ -222,9 +222,11 @@ The test was run twice, on different rooms each time. In 300 busy rooms, the cus
 reached the goal 98.0% of the time in round 1 and 99.3% in round 2. Nav2 reached it 92.7%
 and 92.0% of the time. In 100 normal rooms there was no real difference in either round.
 
-The learned margin is not proven to help. It did no better than a fixed margin, and only
-round 2 hinted that it beats no margin at all. The details, and what the test does *not*
-show, are in [the results](results/README.md).
+The learned margin did no better than a fixed one. That held in a separate test with obstacles
+moving 2 and 3 times faster, where learning was supposed to shine. At double speed the fixed
+one even looked better. A likely reason is that a room lasts about 25 seconds, and the rover
+starts learning from nothing in each one. The details, and what the test does *not* show, are
+in [the results](results/README.md).
 
 ## 9. How it is tested
 
@@ -262,6 +264,7 @@ how obstacles are moving, and Nav2's controller only sees where they are now.
 - Why does the rover need a gyro if it has wheel sensors?
 - What happens if an obstacle speeds up right after the rover commits to a move?
 - Why is the learned margin a preference and not a hard limit?
+- Why did learning the margin not help, and what would you try next?
 - What does "90% coverage" mean, and what does it not mean?
 - Why did the first version freeze?
 - How do you know the comparison with Nav2 is fair?

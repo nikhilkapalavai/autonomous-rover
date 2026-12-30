@@ -35,7 +35,7 @@ while building it:
 
 My planner estimates how obstacles are moving and this Nav2 setup does not, which is
 probably most of the difference in busy rooms. The learned margins did no better than fixed
-ones. These numbers are from the second of two rounds, and the first gave the same picture.
+ones, even with faster obstacles. These numbers are from the second of two rounds, and the first gave the same picture.
 [Full results and what went wrong](docs/results/README.md).
 
 ## Try it

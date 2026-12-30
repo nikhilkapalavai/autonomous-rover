@@ -1,0 +1,8 @@
+294 of 300 rooms solved
+  room 3025: hit something fixed while driving after 14 s
+  room 3041: hit something fixed while driving after 15 s
+  room 3063: hit something moving while driving after 12 s
+  room 3090: hit something fixed while driving after 20 s
+  room 3186: hit something moving while driving after 16 s
+  room 3234: hit something moving while driving after 11 s
+Average time 21.4 s, path efficiency 0.93, smallest gap 2.0 cm

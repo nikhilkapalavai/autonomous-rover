@@ -1,0 +1,2 @@
+300 of 300 rooms solved
+Average time 26.3 s, path efficiency 0.86, smallest gap 1.4 cm

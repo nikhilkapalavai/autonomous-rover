@@ -17,6 +17,29 @@ These results are for the code versions named below. The planner has changed sin
 now get out of tight spots it used to stay stuck in. These rooms never tested that, because
 the rover always starts them in the open.
 
+## Does learning the margin help when obstacles behave differently?
+
+The fixed margin was measured on tuning rooms, so it could be wrong for obstacles that move
+in other ways. Learning should have the advantage there. To test that, 300 practice rooms
+(3000 to 3299) were run in the quick simulator with the moving obstacles sped up.
+
+| Obstacle speed | Learned margin | Fixed margin | No margin |
+| --- | --- | --- | --- |
+| Normal | 300 of 300 | 300 of 300 | 294 of 300 |
+| 2 times | 278 of 300 | 288 of 300 | 270 of 300 |
+| 3 times | 247 of 300 | 248 of 300 | 247 of 300 |
+
+**It did not help.** The comparison chosen beforehand was learned against fixed at double
+speed. Only the fixed margin solved 16 rooms and only the learned one solved 6. Luck would
+give a split that uneven about 5% of the time, so fixed may even be better.
+
+Having a fixed margin did beat having none at double speed (24 rooms to 6, 0.1% by luck). At
+triple speed nothing helped: many obstacles are then faster than the rover.
+
+A likely reason, not tested, is time. A room takes about 25 seconds, and the rover starts
+learning from nothing in each one. The raw output is in
+[results/margins](../../results/margins).
+
 ## Round 2
 
 Code version `fb7e36f`. Busy rooms 300 to 599 and normal rooms 300 to 399, all new.

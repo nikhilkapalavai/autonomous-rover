@@ -1,0 +1,24 @@
+278 of 300 rooms solved
+  room 3007: hit something moving while driving after 16 s
+  room 3013: hit something moving while driving after 20 s
+  room 3014: hit something moving while driving after 26 s
+  room 3016: hit something moving while still after 13 s
+  room 3018: hit something moving while still after 35 s
+  room 3023: hit something moving while still after 44 s
+  room 3031: hit something moving while driving after 17 s
+  room 3041: hit something moving while driving after 48 s
+  room 3044: hit something moving while still after 41 s
+  room 3058: hit something moving while still after 13 s
+  room 3073: hit something moving while driving after 26 s
+  room 3082: hit something moving while driving after 16 s
+  room 3194: hit something moving while driving after 20 s
+  room 3210: hit something moving while still after 45 s
+  room 3234: hit something moving while still after 8 s
+  room 3240: hit something moving while driving after 33 s
+  room 3247: hit something moving while driving after 18 s
+  room 3256: hit something moving while driving after 24 s
+  room 3264: hit something fixed while driving after 23 s
+  room 3284: hit something moving while driving after 27 s
+  room 3293: hit something fixed while driving after 6 s
+  room 3298: hit something moving while driving after 25 s
+Average time 27.3 s, path efficiency 0.83, smallest gap 0.0 cm
