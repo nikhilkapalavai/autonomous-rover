@@ -259,6 +259,33 @@ terrible, and it was wrong four times over:
 One difference remains and should always be mentioned: this project's code estimates
 how obstacles are moving, and Nav2's controller only sees where they are now.
 
+## 10. The road-damage add-on
+
+This is a separate program in [`road_damage`](../road_damage). It takes street photos with GPS, finds
+cracks and potholes, and ranks 50 m pieces of road by how much they need repair. **It has no real
+results yet.** Only a small trial detector has been trained.
+
+1. **Find damage** (`detect.py`). A YOLO detector draws a box around each crack or pothole and says
+   how sure it is.
+2. **Work out where the phone was pointing** (`aim.py`). As a car drives straight, everything in view
+   spreads out from one spot on the horizon. Finding that spot in two photos in a row gives the
+   camera's tilt. It matters: the phones pointed 5 to 12 degrees up, and one slipped mid-trip.
+3. **Place each find on the map** (`place.py`). With the tilt known and the road assumed flat, how low a
+   box sits in the photo gives its distance.
+4. **Join repeats** (`merge.py`). It uses the same matching method as the rover's moving-obstacle
+   tracker, so one pothole in three photos counts once.
+5. **Rank the road** (`rank.py`). The weights are a judgement, so the page also shows how often a piece
+   stays in the worst 10 when they are changed at random.
+
+**The mistake worth talking about.** The first test set was unfair. The United States photos are
+frames from the same drives with their numbers shuffled, so 368 of 900 test photos had a
+look-alike outside the test set. A detector could have scored well by remembering streets.
+`alike.py` now compares the photos themselves and keeps every street on one side.
+
+**Three scores, for three questions.** The "choose" photos set the confidence cut-off. The test
+photos give the fair score on new streets, and are used once. Photos marked by hand
+(`street.py`) will show whether it works on the phone photos the map is made from.
+
 ## Questions to expect in an interview
 
 - Why does the rover need a gyro if it has wheel sensors?
@@ -270,5 +297,8 @@ how obstacles are moving, and Nav2's controller only sees where they are now.
 - How do you know the comparison with Nav2 is fair?
 - What did the benchmark miss, and how did you find it?
 - What would break first on a real robot?
+- How did test photos leak into training, and how did you find out?
+- Why does the camera's tilt matter so much for placing a pothole?
+- Why is a good score on the test photos not enough to trust the map?
 
 Try answering each one out loud without looking. Then ask me about any that feel shaky.

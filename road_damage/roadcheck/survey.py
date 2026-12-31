@@ -80,10 +80,15 @@ def build(photos, cameras, records, origin):
     return {'photos': len(shots), 'trips': len(lines), 'lines': list(lines.values()), 'pieces': listed}
 
 
-def write_page(result, target):
+def fill(page, content, target):
+    """Write a copy of a page with its data put in."""
     # "</" is broken up so nothing in the data can end the script element early
-    data = json.dumps(result, separators=(',', ':')).replace('</', '<\\/')
-    target.write_text(PAGE.read_text(encoding='utf8').replace('/*DATA*/null', data), encoding='utf8')
+    data = json.dumps(content, separators=(',', ':')).replace('</', '<\\/')
+    target.write_text(page.read_text(encoding='utf8').replace('/*DATA*/null', data), encoding='utf8')
+
+
+def write_page(result, target):
+    fill(PAGE, result, target)
 
 
 def main():

@@ -3,8 +3,9 @@
     python -m roadcheck.evaluate data/runs/roads/weights/best.pt
 
 The confidence cut-off is chosen on the "choose" photos first. The test photos are then
-scored once with that cut-off. With --trial the test photos are left alone, and the score comes
-from the "choose" photos, which makes it a little too good.
+scored once with that cut-off, and the score is saved in the run's folder. Asking again shows the
+saved score. With --trial the test photos are left alone, and the score comes from the "choose"
+photos, which makes it a little too good.
 """
 import argparse
 import json
@@ -40,26 +41,32 @@ def report(pairs, groups, cut):
                                      f1=float(f1(total[i]))) for i, k in enumerate(KINDS)}}
 
 
+def score(weights, trial=False, **options):
+    """The scores of one trained detector, from its saved file if it was scored before."""
+    part = 'choose' if trial else 'test'
+    saved = Path(weights).parents[1] / f'score_{part}.json'
+    if saved.exists():
+        print(f'Already scored, showing {saved}')
+        return json.loads(saved.read_text())
+    photos, pairs = load('choose', weights, **options)
+    cut = best_confidence(pairs)
+    if not trial:
+        photos, pairs = load('test', weights, **options)
+    group = {n: i for i, g in enumerate(json.loads(SPLIT.read_text())[part]) for n in g}
+    result = {'scored_on': part, 'size': options.get('size'),
+              **report(pairs, [group[number(p.name)] for p in photos], cut)}
+    saved.write_text(json.dumps(result, indent=2) + '\n')
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('weights')
     parser.add_argument('--size', type=int, default=640)
     parser.add_argument('--device', default=None)
-    parser.add_argument('--save', type=Path)
     parser.add_argument('--trial', action='store_true', help='do not touch the test photos')
     args = parser.parse_args()
-    options = {'size': args.size, 'device': args.device}
-    photos, pairs = load('choose', args.weights, **options)
-    cut = best_confidence(pairs)
-    if not args.trial:
-        photos, pairs = load('test', args.weights, **options)
-    part = 'choose' if args.trial else 'test'
-    group = {n: i for i, g in enumerate(json.loads(SPLIT.read_text())[part]) for n in g}
-    result = report(pairs, [group[number(p.name)] for p in photos], cut)
-    result = {'scored_on': part, **result}
-    print(json.dumps(result, indent=2))
-    if args.save:
-        args.save.write_text(json.dumps(result, indent=2) + '\n')
+    print(json.dumps(score(args.weights, args.trial, size=args.size, device=args.device), indent=2))
 
 
 if __name__ == '__main__':

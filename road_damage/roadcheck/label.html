@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mark road damage</title>
+<style>
+:root{color-scheme:light dark;--page:#f9f9f9;--card:#fff;--ink:#191919;--soft:#666;--line:#ddd;--main:#1b64be}
+@media(prefers-color-scheme:dark){:root{--page:#0b0b0b;--card:#191919;--ink:#efefef;--soft:#9c9c9c;--line:#444;--main:#519ced}}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{max-width:1200px;margin:auto;padding:16px}h1{font-size:22px;margin:0 0 4px}p{margin:0 0 10px;max-width:80ch}.soft{color:var(--soft)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}.gap{flex:1}
+button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:5px 12px;cursor:pointer}
+button[aria-pressed=true]{border-color:var(--main);box-shadow:inset 0 0 0 1px var(--main)}button:disabled{opacity:.45;cursor:default}
+button.main{background:var(--main);border-color:var(--main);color:var(--card);font-weight:600}
+#shot{position:relative;user-select:none;touch-action:none;cursor:crosshair;width:min(100%,calc((100vh - 60px)*var(--shape,1.78)));margin:auto;background:var(--line)}
+#shot img{width:100%;display:block;pointer-events:none}
+.box{position:absolute;border:2px solid #fff;outline:2px solid #191919;border-radius:2px;cursor:pointer}
+.box.on{outline:3px solid #ffb300}.box span{position:absolute;left:0;top:0;background:#191919;color:#fff;font-size:12px;line-height:1.3;padding:0 5px;white-space:nowrap}
+summary{cursor:pointer}ul{margin:6px 0 12px;padding-left:20px;max-width:80ch}
+</style>
+</head>
+<body>
+<main>
+<h1>Mark road damage</h1>
+<p>Pick a kind of damage, then drag a box around each one you can see. If the road is clean, just press Next.</p>
+<details id="help" open><summary>What to mark</summary>
+<ul>
+<li><b>Crack along the road:</b> a dark open line running the way the car is driving. One box per crack.</li>
+<li><b>Crack across the road:</b> the same, but running from side to side.</li>
+<li><b>Crocodile cracking:</b> a patch of small connected cracks, like scales. One box around the patch.</li>
+<li><b>Pothole:</b> a hole with the surface missing.</li>
+<li><b>Leave out</b> shadows, tyre marks, wet patches, manhole covers, clean edges of repairs, and anything too far away to be sure of.</li>
+</ul></details>
+<div class="bar" id="kinds" role="group" aria-label="Kind of damage"></div>
+<div id="shot"></div>
+<div class="bar">
+<button id="back">Back</button><button id="next" class="main">Next</button><button id="remove">Remove box</button><button id="skip">Can't judge this photo</button>
+<span id="where" aria-live="polite"></span><span class="gap"></span><button id="save">Save labels file</button></div>
+<p class="soft">Keys: 1 to 4 pick the kind, right arrow or Enter is Next, left arrow is Back, Delete removes the selected box. Click a box to select it. Your work is kept in this browser, so you can stop and come back. Photos: KartaView contributors, CC BY-SA 4.0.</p>
+</main>
+<script type="module">
+const D=/*DATA*/null;
+const $=i=>document.getElementById(i),names=Object.fromEntries(D.kinds),KEY='road-labels:'+D.photos.map(p=>p.name).join().length+D.photos[0].name;
+// marks: photo name -> {boxes:[[kind,left,top,right,bottom]], state:'done'|'skipped'|undefined}, with sides from 0 to 1
+let marks={},at=0,kind=D.kinds[0][0],on=null,drag=null;
+try{const old=JSON.parse(localStorage.getItem(KEY));if(old){$('help').open=false;marks=old.marks;at=Math.min(old.at,D.photos.length-1)}}catch{}
+const now=()=>marks[D.photos[at].name]??={boxes:[]};
+const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify({marks,at}))}catch{$('where').textContent='This browser is not keeping your work. Save the file before closing.'}};
+const states=s=>Object.values(marks).filter(m=>m.state===s).length;
+const shot=$('shot'),img=new Image();shot.append(img);
+img.onload=()=>shot.style.setProperty('--shape',img.naturalWidth/img.naturalHeight);
+img.onerror=()=>{$('where').textContent='This photo did not load. Keep this page in the trips folder, next to the photos.'};
+D.kinds.forEach(([k,name],i)=>{const b=document.createElement('button');b.textContent=`${i+1} ${name[0].toUpperCase()+name.slice(1)}`;b.dataset.kind=k;b.onclick=()=>pick(k);$('kinds').append(b)});
+function pick(k){kind=k;if(on!=null){now().boxes[on][0]=k;keep()}paint()}
+function place(e,[k,l,t,r,b]){e.style.cssText=`left:${l*100}%;top:${t*100}%;width:${(r-l)*100}%;height:${(b-t)*100}%`;e.firstChild.textContent=names[k]}
+function newBox(i){const e=document.createElement('div');e.className='box'+(i===on?' on':'');e.dataset.i=i;e.append(document.createElement('span'));return e}
+function paint(){const p=D.photos[at],m=now();if(img.getAttribute('src')!==p.name){img.src=p.name;img.alt=`Street photo ${at+1}`}
+ shot.querySelectorAll('.box').forEach(e=>e.remove());m.boxes.forEach((b,i)=>{const e=newBox(i);place(e,b);shot.append(e)});
+ document.querySelectorAll('[data-kind]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.kind===kind));
+ $('back').disabled=at===0;$('remove').disabled=on==null;$('save').disabled=!states('done');
+ const left=D.photos.length-states('done')-states('skipped');
+ $('where').textContent=`Photo ${at+1} of ${D.photos.length}`+(m.state==='skipped'?', skipped':'')+(left?`, ${left} left`:'. All done: save the labels file.')}
+function go(k){on=null;$('help').open=false;at=Math.max(0,Math.min(D.photos.length-1,at+k));keep();paint()}
+function finish(state){now().state=state;go(1)}
+const spot=e=>{const r=shot.getBoundingClientRect(),c=v=>Math.max(0,Math.min(1,v));return[c((e.clientX-r.left)/r.width),c((e.clientY-r.top)/r.height)]};
+const sides=(a,b)=>[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])].map(v=>+v.toFixed(4));
+shot.onpointerdown=e=>{if(e.button)return;drag={from:spot(e),hit:e.target.closest('.box'),e:null};shot.setPointerCapture(e.pointerId)};
+shot.onpointermove=e=>{if(!drag)return;const s=sides(drag.from,spot(e));if(!drag.e){if(s[2]-s[0]<.004&&s[3]-s[1]<.004)return;drag.e=newBox(-1);shot.append(drag.e)}place(drag.e,[kind,...s])};
+shot.onpointerup=e=>{if(!drag)return;const s=sides(drag.from,spot(e)),m=now();
+ if(drag.e&&s[2]-s[0]>=.004&&s[3]-s[1]>=.004){m.boxes.push([kind,...s]);on=null;if(m.state==='skipped')delete m.state}
+ else{on=drag.hit?+drag.hit.dataset.i:null;if(on!=null)kind=m.boxes[on][0]}
+ drag=null;keep();paint()};
+shot.onpointercancel=()=>{drag=null;paint()};
+function remove(){if(on==null)return;now().boxes.splice(on,1);on=null;keep();paint()}
+$('back').onclick=()=>go(-1);$('next').onclick=()=>finish('done');$('skip').onclick=()=>finish('skipped');$('remove').onclick=remove;
+$('save').onclick=()=>{const photos=D.photos.filter(p=>marks[p.name]?.state==='done').map(p=>({...p,boxes:marks[p.name].boxes}));
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({photos})],{type:'application/json'}));a.download='street_labels.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+window.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;const i=+e.key-1,b=e.target.closest?.('button,summary');
+ if(D.kinds[i])pick(D.kinds[i][0]);else if(e.key==='ArrowRight'||(e.key==='Enter'&&!b)){if(!e.repeat)finish('done')}
+ else if(e.key==='ArrowLeft')go(-1);else if(e.key==='Delete'||e.key==='Backspace')remove();else return;e.preventDefault()});
+paint();
+</script>
+</body>
+</html>

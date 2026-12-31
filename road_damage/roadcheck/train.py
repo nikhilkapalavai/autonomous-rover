@@ -3,12 +3,12 @@
     python -m roadcheck.train United_States Japan India Czech
 
 The test photos are United States streets that are never trained on, listed in split.json (see
-`roadcheck.alike`). `roadcheck.evaluate` scores the finished detector on them.
+`roadcheck.alike`). `roadcheck.evaluate` scores the finished detector on them. If training is
+interrupted, the same command carries on from the last finished pass.
 """
 import argparse
 import json
 import random
-from pathlib import Path
 
 from roadcheck.alike import SPLIT
 from roadcheck.fetch import DATA, labelled
@@ -51,9 +51,34 @@ def prepare(countries, most=None, seed=0):
     return settings
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument('countries', nargs='+')
+def need_graphics_card():
+    """Stop now if PyTorch cannot use a graphics card, instead of running for days without one."""
+    import torch
+    if not torch.cuda.is_available():
+        raise SystemExit(f'PyTorch {torch.__version__} cannot use a graphics card here. Install the '
+                         'version for your card from https://pytorch.org/get-started/locally, or add '
+                         '--device cpu to run without one, which takes days for the full training.')
+    print('Graphics card:', torch.cuda.get_device_name(0))
+
+
+def fit(run, settings, start_from, **options):
+    """Train in the folder `run`. An interrupted run carries on, and a finished one is left alone."""
+    finished, last = run / 'finished', run / 'weights' / 'last.pt'
+    if finished.exists():
+        print(f'{run} is already trained. Use another --name to train again.')
+        return
+    from ultralytics import YOLO
+    if last.exists():
+        print(f'Carrying on from {last}')
+        YOLO(str(last)).train(resume=True)
+    else:
+        YOLO(start_from).train(data=str(settings), project=str(run.parent), name=run.name,
+                               exist_ok=True, seed=0, patience=15, **options)
+    finished.touch()
+
+
+def options(parser):
+    """The settings shared by this program and roadcheck.full."""
     parser.add_argument('--start-from', default='yolo11s.pt')
     parser.add_argument('--epochs', type=int, default=60)
     parser.add_argument('--size', type=int, default=640)
@@ -62,15 +87,26 @@ def main():
     parser.add_argument('--photos', type=int, help='train on only this many photos, for a trial')
     parser.add_argument('--workers', type=int, default=8, help='programs that load photos')
     parser.add_argument('--name', default='roads', help='folder for this run, under data/runs')
+
+
+def run_training(countries, args):
+    """Returns the folder of the finished run."""
+    if args.device is None:
+        need_graphics_card()
+    run = DATA / 'runs' / args.name
+    fit(run, prepare(countries, args.photos), args.start_from, epochs=args.epochs, imgsz=args.size,
+        batch=args.batch, device=args.device, workers=args.workers)
+    return run
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('countries', nargs='+')
+    options(parser)
     args = parser.parse_args()
     if TEST_COUNTRY not in args.countries:
         parser.error(f'{TEST_COUNTRY} is needed, because the detector is scored on it')
-    settings = prepare(args.countries, args.photos)
-    from ultralytics import YOLO
-    YOLO(args.start_from).train(data=str(settings), epochs=args.epochs, imgsz=args.size,
-                                batch=args.batch, device=args.device, seed=0, patience=15,
-                                workers=args.workers,
-                                project=str(Path(DATA) / 'runs'), name=args.name)
+    run_training(args.countries, args)
 
 
 if __name__ == '__main__':

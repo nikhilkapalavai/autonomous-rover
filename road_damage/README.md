@@ -39,7 +39,8 @@ potholes. The 961 test photos have not been scored and are being saved for the f
   see a flat road. Its tilt is measured, but being 2 degrees out moves a spot 10 m away by up to
   4 m.
 - The detector learns partly from Street View photos and is then used on phone photos, so it
-  may do worse there. That needs its own check on hand-labelled photos.
+  may do worse there. The tool to check that is ready (step 3 below), but nobody has marked the
+  photos yet.
 - Every labelled United States photo has damage in it, so the test says nothing about false alarms
   on clean roads. It also has only about 30 potholes, too few for a firm pothole score.
 - The ranking weights are my judgement. This is not the official Pavement Condition Index.
@@ -57,14 +58,27 @@ potholes. The 961 test photos have not been scored and are being saved for the f
 
 ## Run it
 
-From this folder, on a computer with a graphics card:
+**1. Train**, on a computer with a graphics card. First install PyTorch for that card from
+[pytorch.org](https://pytorch.org/get-started/locally), because on Windows the usual install cannot
+use one. Then, from this folder:
 
     pip install -r requirements.txt
-    python -m roadcheck.train United_States Japan India Czech      # downloads 2.3 GB
-    python -m roadcheck.evaluate data/runs/roads/weights/best.pt
+    python -m roadcheck.full
+
+This downloads the labelled photos (2.3 GB) and the starting detector, trains, scores the test
+photos once and packs the detector and its scores into `data/roads.zip`. If it stops partway, run it
+again and it carries on.
+
+**2. Make the map**, on any computer. Unzip `roads.zip` into `data/runs` and use the cut-off the
+training printed for `--confidence`. The map is written to `data/trips/map.html`.
+
     python -m roadcheck.survey data/runs/roads/weights/best.pt 11617281 10423561 10421577 --confidence 0.3
 
-Use the cut-off that `evaluate` prints for `--confidence`. The map is written to
-`data/trips/map.html`.
+**3. Check it on the map's own photos.** The first command writes `data/trips/label.html`, a page for
+marking damage by hand on 100 photos picked at random. The second scores the detector against
+those marks, clean photos included.
+
+    python -m roadcheck.street page 11617281 10423561 10421577
+    python -m roadcheck.street score data/runs/roads/weights/best.pt street_labels.json --confidence 0.3
 
 Tests need only numpy, scipy and pytest: `PYTHONPATH=. python -m pytest test`
