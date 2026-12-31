@@ -41,6 +41,16 @@ def test_training_stops_without_a_graphics_card(monkeypatch):
         train.need_graphics_card()
 
 
+def test_training_stops_if_pytorch_is_too_new_for_the_card(monkeypatch):
+    def ones(*size, device):
+        raise RuntimeError('no kernel image')
+
+    cuda = SimpleNamespace(is_available=lambda: True, get_device_name=lambda i: 'Tesla P100')
+    monkeypatch.setitem(sys.modules, 'torch', SimpleNamespace(cuda=cuda, ones=ones))
+    with pytest.raises(SystemExit, match='another one'):
+        train.need_graphics_card()
+
+
 def test_the_test_photos_are_scored_only_once(tmp_path, monkeypatch):
     split = tmp_path / 'split.json'
     split.write_text(json.dumps({'test': [[1]], 'choose': [[2]], 'dropped': []}))

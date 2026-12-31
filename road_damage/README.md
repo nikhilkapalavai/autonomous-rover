@@ -58,7 +58,9 @@ potholes. The 961 test photos have not been scored and are being saved for the f
 
 ## Run it
 
-**1. Train**, on a computer with a graphics card. First install PyTorch for that card from
+**1. Train**, which needs a graphics card. Without one, [Kaggle](https://www.kaggle.com) lends them out
+for free: `python -m roadcheck.kaggle` writes `data/train_on_kaggle.ipynb`, a notebook with this code
+inside it. Import it there and follow the steps at the top. On a computer with a card, first install PyTorch for that card from
 [pytorch.org](https://pytorch.org/get-started/locally), because on Windows the usual install cannot
 use one. Then, from this folder:
 

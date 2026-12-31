@@ -59,6 +59,10 @@ def need_graphics_card():
                          'version for your card from https://pytorch.org/get-started/locally, or add '
                          '--device cpu to run without one, which takes days for the full training.')
     print('Graphics card:', torch.cuda.get_device_name(0))
+    try:
+        torch.ones(1, device='cuda') + 1
+    except RuntimeError as error:
+        raise SystemExit(f'This PyTorch does not work with this card, so use another one. ({error})')
 
 
 def fit(run, settings, start_from, **options):
@@ -81,6 +85,7 @@ def options(parser):
     """The settings shared by this program and roadcheck.full."""
     parser.add_argument('--start-from', default='yolo11s.pt')
     parser.add_argument('--epochs', type=int, default=60)
+    parser.add_argument('--hours', type=float, help='train for this long, whatever --epochs says')
     parser.add_argument('--size', type=int, default=640)
     parser.add_argument('--batch', type=int, default=16)
     parser.add_argument('--device', default=None, help='0 for the first graphics card, or cpu')
@@ -94,8 +99,8 @@ def run_training(countries, args):
     if args.device is None:
         need_graphics_card()
     run = DATA / 'runs' / args.name
-    fit(run, prepare(countries, args.photos), args.start_from, epochs=args.epochs, imgsz=args.size,
-        batch=args.batch, device=args.device, workers=args.workers)
+    fit(run, prepare(countries, args.photos), args.start_from, epochs=args.epochs, time=args.hours,
+        imgsz=args.size, batch=args.batch, device=args.device, workers=args.workers)
     return run
 
 
