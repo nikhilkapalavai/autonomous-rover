@@ -285,20 +285,3 @@ look-alike outside the test set. A detector could have scored well by rememberin
 **Three scores, for three questions.** The "choose" photos set the confidence cut-off. The test
 photos give the fair score on new streets, and are used once. Photos marked by hand
 (`street.py`) will show whether it works on the phone photos the map is made from.
-
-## Questions to expect in an interview
-
-- Why does the rover need a gyro if it has wheel sensors?
-- What happens if an obstacle speeds up right after the rover commits to a move?
-- Why is the learned margin a preference and not a hard limit?
-- Why did learning the margin not help, and what would you try next?
-- What does "90% coverage" mean, and what does it not mean?
-- Why did the first version freeze?
-- How do you know the comparison with Nav2 is fair?
-- What did the benchmark miss, and how did you find it?
-- What would break first on a real robot?
-- How did test photos leak into training, and how did you find out?
-- Why does the camera's tilt matter so much for placing a pothole?
-- Why is a good score on the test photos not enough to trust the map?
-
-Try answering each one out loud without looking. Then ask me about any that feel shaky.
