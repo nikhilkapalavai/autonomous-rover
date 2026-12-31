@@ -6,6 +6,7 @@ import argparse
 import json
 from pathlib import Path
 
+from roadcheck.aim import measure
 from roadcheck.fetch import DATA, trip as fetch_trip
 from roadcheck.labels import NAMES
 from roadcheck.merge import certainty, merge
@@ -46,7 +47,7 @@ def build(photos, cameras, records, origin):
 
     def describe(defect):
         shot, box = max(defect.finds, key=lambda f: f[2])[4:]
-        camera = cameras[shot.trip]
+        camera = cameras[shot.name]
         return {'kind': NAMES[defect.kind], 'sure': round(certainty(defect), 2),
                 'photos': len(defect.photos), 'chances': defect.chances, 'trips': len(defect.trips),
                 'photo': shot.name, 'taken': records[shot.name]['shotDate'][:10],
@@ -90,8 +91,8 @@ def main():
         paths = [folder.parent / shot.name for shot in shots]
         for shot, (width, height, boxes) in zip(shots, finds(args.weights, paths, args.size,
                                                              args.device, args.confidence)):
-            cameras[shot.trip] = Camera(width, height)
             photos.append((shot, boxes))
+        cameras.update(zip([s.name for s in shots], measure(paths, shots, Camera(width, height))))
     write_page(build(photos, cameras, records, origin), DATA / 'trips' / 'map.html')
     print(DATA / 'trips' / 'map.html')
 

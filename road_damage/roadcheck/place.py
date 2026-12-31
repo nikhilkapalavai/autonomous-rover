@@ -7,12 +7,13 @@ EARTH = 6371000.0
 
 @dataclass(frozen=True)
 class Camera:
-    """A forward-facing camera behind a windscreen. Height and tilt are assumptions."""
+    """A camera behind a windscreen. Its height is an assumption. roadcheck.aim measures the rest."""
     width: int
     height: int
     view: float = 66.6            # degrees, left to right
     above_road: float = 1.3       # metres
     tilt: float = 0.0             # degrees, positive when it points down
+    turn: float = 0.0             # degrees, positive when it points right of the way it is moving
 
     @property
     def focal(self):
@@ -21,6 +22,10 @@ class Camera:
     @property
     def horizon(self):
         return self.height / 2 - self.focal * math.tan(math.radians(self.tilt))
+
+    @property
+    def straight_ahead(self):
+        return self.width / 2 - self.focal * math.tan(math.radians(self.turn))
 
 
 @dataclass(frozen=True)
@@ -60,7 +65,7 @@ def on_ground(box, camera):
     if math.isinf(near):
         return None
     far = min(distance_ahead(box.top, camera), near + 10)
-    middle = (box.left + box.right) / 2 - camera.width / 2
+    middle = (box.left + box.right) / 2 - camera.straight_ahead
     width = (box.right - box.left) * near / camera.focal
     return near, middle * near / camera.focal, width * (far - near)
 

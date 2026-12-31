@@ -27,13 +27,17 @@ def seen(kind, east, north, shot, camera=CAMERA, shift=(0.0, 0.0), size=0.8, con
     if not 4 <= ahead <= 15 or abs(right) > 5:
         return None
     row = lambda d: camera.horizon + camera.focal * camera.above_road / d
-    column = lambda r: camera.width / 2 + camera.focal * r / ahead
+    column = lambda r: camera.straight_ahead + camera.focal * r / ahead
     return Box(kind, column(right - size / 2), row(ahead + size), column(right + size / 2),
                row(ahead), confidence)
 
 
 def look(shots, defects, **options):
     return [(s, [b for d in defects if (b := seen(*d, s, **options))]) for s in shots]
+
+
+def join(photos, camera=CAMERA):
+    return merge(photos, {shot.name: camera for shot, _ in photos})
 
 
 def test_degrees_and_metres_agree():
@@ -60,6 +64,16 @@ def test_a_box_above_the_horizon_is_not_on_the_road():
     assert on_ground(Box('D40', 0, 100, 50, 200), CAMERA) is None
 
 
+def test_a_measured_tilt_and_turn_put_a_spot_where_it_is():
+    camera = Camera(1280, 720, tilt=-9.6, turn=3.8)
+    shot = Shot('a', 't', 'main', 0, 0, 0)
+    box = seen('D40', 2, 10, shot, camera=camera)
+    ahead, right, _ = on_ground(box, camera)
+    assert ahead == pytest.approx(10) and right == pytest.approx(2)
+    level = on_ground(box, Camera(1280, 720))
+    assert level is None or abs(level[0] - 10) > 4      # treating it as level is badly wrong
+
+
 def test_two_degrees_of_unknown_tilt_moves_a_spot_at_10_m_by_under_4_m():
     for tilt in (-2, 2):
         box = seen('D40', 0, 10, Shot('a', 't', 'main', 0, 0, 0), camera=Camera(1920, 1080, tilt=tilt))
@@ -67,7 +81,7 @@ def test_two_degrees_of_unknown_tilt_moves_a_spot_at_10_m_by_under_4_m():
 
 
 def test_one_defect_in_many_photos_is_counted_once():
-    [defect] = merge(look(drive('a'), [('D40', 1, 30)]), {'a': CAMERA})
+    [defect] = join(look(drive('a'), [('D40', 1, 30)]))
     assert (defect.east, defect.north) == pytest.approx((1, 30), abs=0.1)
     assert len(defect.photos) == 2 and defect.chances == 2
 
@@ -75,13 +89,13 @@ def test_one_defect_in_many_photos_is_counted_once():
 def test_two_trips_with_gps_error_agree_on_one_defect():
     photos = (look(drive('a', shift=(2, 1)), [('D40', 1, 30)], shift=(2, 1))
               + look(drive('b', shift=(-2, -1)), [('D40', 1, 30)], shift=(-2, -1)))
-    [defect] = merge(photos, {'a': CAMERA, 'b': CAMERA})
+    [defect] = join(photos)
     assert defect.trips == {'a', 'b'}
     assert math.hypot(defect.east - 1, defect.north - 30) < 0.5      # the errors cancel out
 
 
 def test_two_defects_in_one_photo_stay_two():
-    defects = merge(look(drive('a'), [('D40', -1.5, 30), ('D40', 1.5, 30)]), {'a': CAMERA})
+    defects = join(look(drive('a'), [('D40', -1.5, 30), ('D40', 1.5, 30)]))
     assert len(defects) == 2
     assert sorted(round(d.east, 1) for d in defects) == [-1.5, 1.5]
 
@@ -90,15 +104,15 @@ def test_different_kinds_and_opposite_directions_are_not_joined():
     there = look(drive('a'), [('D40', 0, 30), ('D00', 0, 30)])
     back = [(Shot(s.name, 'b', 'main', 0, 60 - s.north, 180), []) for s in drive('b')]
     back = look([s for s, _ in back], [('D40', 0, 30)])
-    assert len(merge(there + back, {'a': CAMERA, 'b': CAMERA})) == 3
+    assert len(join(there + back)) == 3
 
 
 def test_a_find_that_other_photos_do_not_confirm_is_less_certain():
     shots = [Shot(f'a-{i}', 'a', 'main', 0, i * 3.0, 0) for i in range(10)]
     photos = look(shots, [('D40', 0, 25)])
-    steady = merge(photos, {'a': CAMERA})[0]
+    steady = join(photos)[0]
     first = next(i for i, (_, boxes) in enumerate(photos) if boxes)
-    lonely = merge([(s, b if i == first else []) for i, (s, b) in enumerate(photos)], {'a': CAMERA})[0]
+    lonely = join([(s, b if i == first else []) for i, (s, b) in enumerate(photos)])[0]
     assert steady.chances == lonely.chances >= 3
     assert certainty(lonely) < 0.7 * certainty(steady)
 
@@ -111,7 +125,7 @@ def test_photos_taken_while_stopped_are_dropped():
 def test_worst_piece_comes_first():
     shots = drive('a', count=60)
     photos = look(shots, [('D40', 0, 210), ('D20', 1, 215), ('D00', 0, 30)])
-    defects = merge(photos, {'a': CAMERA})
+    defects = join(photos)
     centres = pieces(shots)
     table = amounts(defects, centres)
     order, scores = rank(table)

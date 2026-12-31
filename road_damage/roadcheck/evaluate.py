@@ -3,7 +3,8 @@
     python -m roadcheck.evaluate data/runs/roads/weights/best.pt
 
 The confidence cut-off is chosen on the "choose" photos first. The test photos are then
-scored once with that cut-off.
+scored once with that cut-off. With --trial the test photos are left alone, and the score comes
+from the "choose" photos, which makes it a little too good.
 """
 import argparse
 import json
@@ -45,12 +46,17 @@ def main():
     parser.add_argument('--size', type=int, default=640)
     parser.add_argument('--device', default=None)
     parser.add_argument('--save', type=Path)
+    parser.add_argument('--trial', action='store_true', help='do not touch the test photos')
     args = parser.parse_args()
     options = {'size': args.size, 'device': args.device}
-    cut = best_confidence(load('choose', args.weights, **options)[1])
-    photos, pairs = load('test', args.weights, **options)
-    group = {n: i for i, g in enumerate(json.loads(SPLIT.read_text())['test']) for n in g}
+    photos, pairs = load('choose', args.weights, **options)
+    cut = best_confidence(pairs)
+    if not args.trial:
+        photos, pairs = load('test', args.weights, **options)
+    part = 'choose' if args.trial else 'test'
+    group = {n: i for i, g in enumerate(json.loads(SPLIT.read_text())[part]) for n in g}
     result = report(pairs, [group[number(p.name)] for p in photos], cut)
+    result = {'scored_on': part, **result}
     print(json.dumps(result, indent=2))
     if args.save:
         args.save.write_text(json.dumps(result, indent=2) + '\n')

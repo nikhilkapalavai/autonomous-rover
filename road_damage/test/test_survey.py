@@ -27,7 +27,7 @@ def test_two_trips_become_one_ranked_map(tmp_path):
     crack = Box('D00', 600, 500, 640, 580, 0.6)
     boxes = {'1/00020.jpg': [pothole], '2/00020.jpg': [pothole], '1/00005.jpg': [crack]}
     photos = [(s, boxes.get(s.name, [])) for s in first + second]
-    result = build(photos, {'1': camera, '2': camera}, {**records, **more}, origin)
+    result = build(photos, {s.name: camera for s in first + second}, {**records, **more}, origin)
     worst, next_one, clear = result['pieces'][:3]
     assert result['photos'] == 78 and result['trips'] == 2
     assert [d['kind'] for d in worst['defects']] == ['pothole']

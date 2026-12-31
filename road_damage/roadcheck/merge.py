@@ -55,7 +55,7 @@ def turn(a, b):
 
 
 def merge(photos, cameras):
-    """photos: a list of (shot, finds). cameras: the camera used on each trip.
+    """photos: a list of (shot, finds). cameras: the camera of each photo, by its name.
 
     Each photo's finds are matched to the defects known so far so that the total distance is
     smallest. This is the method the rover uses to keep track of moving obstacles. Two finds
@@ -65,7 +65,7 @@ def merge(photos, cameras):
     for shot, boxes in photos:
         placed = []
         for box in boxes:
-            spot = on_ground(box, cameras[shot.trip])
+            spot = on_ground(box, cameras[shot.name])
             if spot and spot[0] <= FURTHEST:
                 placed.append((*on_map(spot[0], spot[1], shot), box.confidence, spot[2], shot, box))
         known = list(defects)

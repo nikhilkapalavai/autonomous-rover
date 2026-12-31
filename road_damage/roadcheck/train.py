@@ -55,6 +55,7 @@ def main():
     parser.add_argument('--size', type=int, default=640)
     parser.add_argument('--batch', type=int, default=16)
     parser.add_argument('--device', default=None, help='0 for the first graphics card, or cpu')
+    parser.add_argument('--name', default='roads', help='folder for this run, under data/runs')
     args = parser.parse_args()
     if TEST_COUNTRY not in args.countries:
         parser.error(f'{TEST_COUNTRY} is needed, because the detector is scored on it')
@@ -62,7 +63,7 @@ def main():
     from ultralytics import YOLO
     YOLO(args.start_from).train(data=str(settings), epochs=args.epochs, imgsz=args.size,
                                 batch=args.batch, device=args.device, seed=0, patience=15,
-                                project=str(Path(DATA) / 'runs'), name='roads')
+                                project=str(Path(DATA) / 'runs'), name=args.name)
 
 
 if __name__ == '__main__':

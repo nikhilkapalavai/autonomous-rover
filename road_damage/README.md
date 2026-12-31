@@ -11,7 +11,8 @@ been trained yet, so there are no results.
 1. **Find damage** in each photo with a small YOLO detector: cracks along the road, cracks across
    it, crocodile cracking and potholes.
 2. **Place it on the map** from the photo's GPS, the direction of travel and where the box sits in
-   the picture.
+   the picture. Nobody records which way the phone was pointing, so `roadcheck.aim` measures it: as
+   the car drives, everything in view spreads out from the spot on the horizon it is heading for.
 3. **Join repeats.** The same pothole shows up in several photos and trips. Each photo's finds are
    matched to known defects by the method the rover uses to track moving obstacles.
 4. **Rank the road.** Damage counts for more if it is a serious kind, large, or seen again in
@@ -31,8 +32,9 @@ been trained yet, so there are no results.
 
 ## Limits
 
-- Positions are a few metres off. GPS is imprecise, and the camera is assumed to sit 1.3 m up,
-  look straight ahead and see a flat road. Being 2 degrees out moves a spot 10 m away by up to 4 m.
+- Positions are a few metres off. GPS is imprecise, and the camera is assumed to sit 1.3 m up and
+  see a flat road. Its tilt is measured, but being 2 degrees out moves a spot 10 m away by up to
+  4 m.
 - The detector learns partly from Street View photos and is then used on phone photos, so it
   may do worse there. That needs its own check on hand-labelled photos.
 - Every labelled United States photo has damage in it, so the test says nothing about false alarms
