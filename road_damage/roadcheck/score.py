@@ -46,7 +46,7 @@ def f1(counts):
 def f1_range(counts, blocks, rounds=2000, seed=0):
     """A 95% range for the overall F1.
 
-    Whole blocks of photos are redrawn, not single photos, because neighbouring photos are
+    Whole groups (`blocks`) are redrawn, not single photos, because photos of one street are
     alike. Redrawing single photos would make the range look narrower than it should be.
     """
     counts, blocks = np.asarray(counts), np.asarray(blocks)

@@ -3,8 +3,8 @@
 Finds cracks and potholes in photos taken from a car, works out where each one is, and ranks
 50 m stretches of road by how much they need repair.
 
-**Status:** the code and its tests are written. The detector has not been trained yet, so there
-are no results.
+**Status:** the code and its tests are written and the photos are downloaded. The detector has not
+been trained yet, so there are no results.
 
 ## How it works
 
@@ -20,10 +20,14 @@ are no results.
 
 ## Choices that keep the results honest
 
-- **Whole blocks of streets are held out for testing.** Neighbouring photos can show the same
-  road, so a random split would put near-copies in both sets and flatter the score.
+- **No street is in both training and test.** The United States photos are frames from Street View
+  drives with their numbers shuffled, and the dataset does not mention it. My first split kept
+  neighbouring numbers together, which did nothing: about a third of its test photos had a
+  look-alike in training. `roadcheck.alike` now matches the photos themselves, keeps matching
+  photos on one side, and drops training photos with even a weak match to a held-out one.
 - **The confidence cut-off is chosen on separate photos**, then the test photos are scored once.
-- **The error range redraws whole blocks**, because neighbouring photos are not independent.
+- **The error range redraws whole groups of matching photos**, because photos of the same street
+  are not independent.
 
 ## Limits
 
@@ -31,6 +35,8 @@ are no results.
   look straight ahead and see a flat road. Being 2 degrees out moves a spot 10 m away by up to 4 m.
 - The detector learns partly from Street View photos and is then used on phone photos, so it
   may do worse there. That needs its own check on hand-labelled photos.
+- Every labelled United States photo has damage in it, so the test says nothing about false alarms
+  on clean roads. It also has only about 30 potholes, too few for a firm pothole score.
 - The ranking weights are my judgement. This is not the official Pavement Condition Index.
 - The street photos are from 2024 and 2025, so the map does not show today's road.
 

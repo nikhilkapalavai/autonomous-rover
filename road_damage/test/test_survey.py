@@ -45,11 +45,11 @@ def test_the_page_data_cannot_end_the_script_early(tmp_path):
     assert '</script><b>' not in (tmp_path / 'map.html').read_text(encoding='utf8')
 
 
-def test_report_counts_only_confident_finds(tmp_path):
+def test_report_counts_only_confident_finds():
     label = Box('D40', 0, 0, 10, 10)
     pairs = [([Box('D40', 0, 0, 10, 10, 0.9), Box('D40', 20, 20, 30, 30, 0.2)], [label])] * 400
-    photos = [tmp_path / f'United_States_{i:06d}.jpg' for i in range(400)]
-    result = report(photos, pairs, 0.5)
+    groups = [i // 4 for i in range(400)]
+    result = report(pairs, groups, 0.5)
     assert result['f1'] == 1.0
     assert result['kinds']['pothole'] == {'found': 400, 'false_alarms': 0, 'missed': 0, 'f1': 1.0}
-    assert report(photos, pairs, 0.1)['f1'] == np.float64(2 / 3)
+    assert report(pairs, groups, 0.1)['f1'] == np.float64(2 / 3)

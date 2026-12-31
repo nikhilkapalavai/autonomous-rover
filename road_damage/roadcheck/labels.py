@@ -1,4 +1,4 @@
-"""Reads the road-damage labels and splits the photos into training and test sets."""
+"""Reads the road-damage labels."""
 import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
@@ -45,24 +45,3 @@ def yolo_lines(width, height, boxes):
 def number(name):
     """The number at the end of a photo's name: United_States_000123.jpg gives 123."""
     return int(re.findall(r'\d+', name)[-1])
-
-
-def split_by_block(names, block=100, every=5, gap=3):
-    """Split photos into training and test sets in blocks of neighbouring numbers.
-
-    Neighbouring photos can show the same stretch of road. A random split would put
-    near-copies on both sides and make the test score look better than it is, so whole
-    blocks go to one side, and `gap` training photos next to each test block are dropped.
-    """
-    train, test = [], []
-    for name in sorted(names, key=number):
-        n = number(name)
-        if (n // block) % every == every - 1:
-            test.append(name)
-        elif all((m // block) % every != every - 1 for m in (n - gap, n + gap)):
-            train.append(name)
-    return train, test
-
-
-def block_of(name, block=100):
-    return number(name) // block

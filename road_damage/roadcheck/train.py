@@ -2,15 +2,17 @@
 
     python -m roadcheck.train United_States Japan India Czech
 
-The test photos are blocks of United States streets that are never trained on. They are only
-listed here, and `roadcheck.evaluate` scores the finished detector on them.
+The test photos are United States streets that are never trained on, listed in split.json (see
+`roadcheck.alike`). `roadcheck.evaluate` scores the finished detector on them.
 """
 import argparse
+import json
 import random
 from pathlib import Path
 
+from roadcheck.alike import SPLIT
 from roadcheck.fetch import DATA, labelled
-from roadcheck.labels import KINDS, NAMES, number, read_labels, split_by_block, yolo_lines
+from roadcheck.labels import KINDS, NAMES, number, read_labels, yolo_lines
 
 TEST_COUNTRY = 'United_States'
 
@@ -20,21 +22,21 @@ def prepare(countries, seed=0):
     lists = {'train': [], 'choose': [], 'test': []}
     for country in countries:
         folder = labelled(country)
-        photos = {p.name: p for p in folder.rglob('train/images/*.jpg')}
-        for name, photo in photos.items():
+        photos = {number(p.name): p for p in folder.rglob('train/images/*.jpg')}
+        for photo in photos.values():
             label = photo.parents[1] / 'annotations' / 'xmls' / (photo.stem + '.xml')
             lines = yolo_lines(*read_labels(label.read_text(encoding='utf8')))
             target = photo.parents[1] / 'labels' / (photo.stem + '.txt')
             target.parent.mkdir(exist_ok=True)
             target.write_text('\n'.join(lines))
-        train, held = split_by_block(photos)
+        kept_out = set()
         if country == TEST_COUNTRY:
-            lists['test'] = [photos[n] for n in held]
-            train, choose = split_by_block(train, every=8)
-            lists['choose'] = [photos[n] for n in choose]
-        else:
-            train = sorted(photos, key=number)
-        lists['train'] += [photos[n] for n in train]
+            saved = json.loads(SPLIT.read_text())
+            for part in ('test', 'choose'):
+                lists[part] = [photos[n] for group in saved[part] for n in group]
+            kept_out = {n for part in ('test', 'choose') for g in saved[part] for n in g}
+            kept_out.update(saved['dropped'])
+        lists['train'] += [photos[n] for n in sorted(photos) if n not in kept_out]
     random.Random(seed).shuffle(lists['train'])
     for part, items in lists.items():
         (DATA / f'{part}.txt').write_text('\n'.join(p.as_posix() for p in items))

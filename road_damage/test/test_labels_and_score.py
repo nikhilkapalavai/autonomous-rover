@@ -1,6 +1,6 @@
 import numpy as np
 
-from roadcheck.labels import Box, block_of, number, read_labels, split_by_block, yolo_lines
+from roadcheck.labels import Box, read_labels, yolo_lines
 from roadcheck.score import best_confidence, count, f1, f1_range, overlap
 
 LABEL = '''<annotation><size><width>640</width><height>640</height></size>
@@ -17,22 +17,6 @@ def test_labels_keep_four_kinds_and_stay_inside_the_photo():
     assert [b.kind for b in boxes] == ['D40', 'D20']     # other kind and empty box left out
     assert boxes[1].right == 640
     assert yolo_lines(width, height, boxes)[0] == '3 0.234375 0.507812 0.156250 0.078125'
-
-
-def test_training_and_test_photos_are_never_neighbours():
-    names = [f'United_States_{i:06d}.jpg' for i in range(5000)]
-    train, test = split_by_block(names)
-    assert 0.18 < len(test) / len(names) < 0.22
-    a, b = (np.array([number(n) for n in part]) for part in (train, test))
-    assert np.abs(a[:, None] - b[None, :]).min() > 3
-
-
-def test_choosing_photos_come_from_other_blocks_than_training_and_test():
-    names = [f'United_States_{i:06d}.jpg' for i in range(5000)]
-    rest, test = split_by_block(names)
-    train, choose = split_by_block(rest, every=8)
-    blocks = [{block_of(n) for n in part} for part in (train, choose, test)]
-    assert all(blocks) and not blocks[0] & blocks[1] and not (blocks[0] | blocks[1]) & blocks[2]
 
 
 def test_overlap():
