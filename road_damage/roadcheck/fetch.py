@@ -10,11 +10,14 @@ archive's own checksum.
 import json
 import struct
 import sys
+import time
 import urllib.request
 import zipfile
 import zlib
 from concurrent.futures import ThreadPoolExecutor
+from http.client import HTTPException
 from pathlib import Path
+from urllib.error import HTTPError
 
 DATA = Path(__file__).resolve().parents[1] / 'data'
 RECORD = 'https://api.figshare.com/v2/articles/21431547'
@@ -23,8 +26,21 @@ CHUNK = 1 << 20
 
 
 def ask(url, headers=None):
-    request = urllib.request.Request(url, headers={'User-Agent': 'roadcheck/0.1', **(headers or {})})
+    request = urllib.request.Request(url, headers={'User-Agent': 'python-client/1.0', **(headers or {})})
     return urllib.request.urlopen(request, timeout=60)
+
+
+def get(url, tries=5, wait=5):
+    """A whole small file. A dropped connection is tried again after a longer and longer wait."""
+    for attempt in range(1, tries + 1):
+        try:
+            with ask(url) as reply:
+                return reply.read()
+        except (OSError, HTTPException) as error:
+            refused = isinstance(error, HTTPError) and error.code < 500 and error.code != 429
+            if refused or attempt == tries:
+                raise
+            time.sleep(wait * 2 ** (attempt - 1))
 
 
 def read_part(url, start, end):
@@ -102,7 +118,7 @@ def trip(number):
     folder.mkdir(parents=True, exist_ok=True)
     records, page = [], 1
     while True:
-        result = json.load(ask(f'{PHOTOS}/{number}/photos?itemsPerPage=100&page={page}'))['result']
+        result = json.loads(get(f'{PHOTOS}/{number}/photos?itemsPerPage=100&page={page}'))['result']
         records += result['data'] or []
         if not result['hasMoreData']:
             break
@@ -113,9 +129,9 @@ def trip(number):
     def save(record):
         target = folder / f"{int(record['sequenceIndex']):05d}.jpg"
         if not target.exists():
-            target.write_bytes(ask(record['imageLthUrl']).read())
+            target.write_bytes(get(record['imageLthUrl']))
 
-    with ThreadPoolExecutor(4) as pool:      # a few at a time, to be polite to a free service
+    with ThreadPoolExecutor(2) as pool:      # a few at a time, to be polite to a free service
         list(pool.map(save, records))
     return folder
 

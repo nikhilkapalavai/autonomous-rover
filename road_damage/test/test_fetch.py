@@ -1,4 +1,6 @@
+import io
 import zipfile
+from urllib.error import HTTPError
 
 import pytest
 
@@ -60,3 +62,34 @@ def test_a_damaged_download_is_thrown_away(server):
     with pytest.raises(OSError, match='damaged'):
         fetch.labelled('United_States')
     assert not list(fetch.DATA.iterdir())
+
+
+def flaky(monkeypatch, errors):
+    """The server fails with each of these errors in turn, then answers."""
+    waits = []
+
+    def ask(url, headers=None):
+        if errors:
+            raise errors.pop(0)
+        return io.BytesIO(b'photo')
+
+    monkeypatch.setattr(fetch, 'ask', ask)
+    monkeypatch.setattr(fetch.time, 'sleep', waits.append)
+    return waits
+
+
+def test_a_dropped_connection_is_tried_again_after_a_longer_wait(monkeypatch):
+    waits = flaky(monkeypatch, [ConnectionResetError(), HTTPError('u', 503, 'busy', {}, None)])
+    assert fetch.get('photo') == b'photo'
+    assert waits == [5, 10]
+
+
+def test_it_gives_up_when_refused_or_after_five_tries(monkeypatch):
+    waits = flaky(monkeypatch, [HTTPError('u', 403, 'no', {}, None)])
+    with pytest.raises(HTTPError):
+        fetch.get('photo')
+    assert waits == []
+    waits = flaky(monkeypatch, [ConnectionResetError() for _ in range(5)])
+    with pytest.raises(ConnectionResetError):
+        fetch.get('photo')
+    assert len(waits) == 4
