@@ -17,8 +17,11 @@ from roadcheck.labels import KINDS, NAMES, number, read_labels, yolo_lines
 TEST_COUNTRY = 'United_States'
 
 
-def prepare(countries, seed=0):
-    """Write the photo lists the trainer reads. Returns the path of its settings file."""
+def prepare(countries, most=None, seed=0):
+    """Write the photo lists the trainer reads. Returns the path of its settings file.
+
+    `most` keeps only that many training photos, picked at random, for a quick trial.
+    """
     lists = {'train': [], 'choose': [], 'test': []}
     for country in countries:
         folder = labelled(country)
@@ -38,6 +41,7 @@ def prepare(countries, seed=0):
             kept_out.update(saved['dropped'])
         lists['train'] += [photos[n] for n in sorted(photos) if n not in kept_out]
     random.Random(seed).shuffle(lists['train'])
+    lists['train'] = lists['train'][:most]
     for part, items in lists.items():
         (DATA / f'{part}.txt').write_text('\n'.join(p.as_posix() for p in items))
         print(f'{part}: {len(items)} photos')
@@ -55,14 +59,17 @@ def main():
     parser.add_argument('--size', type=int, default=640)
     parser.add_argument('--batch', type=int, default=16)
     parser.add_argument('--device', default=None, help='0 for the first graphics card, or cpu')
+    parser.add_argument('--photos', type=int, help='train on only this many photos, for a trial')
+    parser.add_argument('--workers', type=int, default=8, help='programs that load photos')
     parser.add_argument('--name', default='roads', help='folder for this run, under data/runs')
     args = parser.parse_args()
     if TEST_COUNTRY not in args.countries:
         parser.error(f'{TEST_COUNTRY} is needed, because the detector is scored on it')
-    settings = prepare(args.countries)
+    settings = prepare(args.countries, args.photos)
     from ultralytics import YOLO
     YOLO(args.start_from).train(data=str(settings), epochs=args.epochs, imgsz=args.size,
                                 batch=args.batch, device=args.device, seed=0, patience=15,
+                                workers=args.workers,
                                 project=str(Path(DATA) / 'runs'), name=args.name)
 
 
