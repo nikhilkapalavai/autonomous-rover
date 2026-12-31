@@ -3,8 +3,11 @@
 Finds cracks and potholes in photos taken from a car, works out where each one is, and ranks
 50 m stretches of road by how much they need repair.
 
-**Status:** the code and its tests are written and the photos are downloaded. The detector has not
-been trained yet, so there are no results.
+**Status:** every step runs from start to finish, but only a small trial detector has been trained,
+so there are no real results yet. The trial used 800 photos at 320 pixels for 5 passes on a laptop.
+It scored F1 0.37 (95% range 0.34 to 0.40) on the 467 photos kept for choosing the cut-off. That is
+slightly flattering, because the cut-off was chosen on the same photos. It found none of their 19
+potholes. The 961 test photos have not been scored and are being saved for the full training.
 
 ## How it works
 
@@ -40,6 +43,9 @@ been trained yet, so there are no results.
 - Every labelled United States photo has damage in it, so the test says nothing about false alarms
   on clean roads. It also has only about 30 potholes, too few for a firm pothole score.
 - The ranking weights are my judgement. This is not the official Pavement Condition Index.
+- KartaView photos are about 17 m apart, so a crack shows clearly in only one photo per trip, and
+  just 119 of the 449 photos have another trip passing the same way. Joining repeats changed nothing
+  in the trial map.
 - The street photos are from 2024 and 2025, so the map does not show today's road.
 
 ## Photos

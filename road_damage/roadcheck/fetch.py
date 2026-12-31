@@ -116,15 +116,15 @@ def trip(number):
     """Fetch the GPS records and photos of one KartaView trip."""
     folder = DATA / 'trips' / str(number)
     folder.mkdir(parents=True, exist_ok=True)
-    records, page = [], 1
-    while True:
+    saved = folder / 'trip.json'
+    records, page = json.loads(saved.read_text()) if saved.exists() else [], 1
+    while not saved.exists():
         result = json.loads(get(f'{PHOTOS}/{number}/photos?itemsPerPage=100&page={page}'))['result']
         records += result['data'] or []
-        if not result['hasMoreData']:
-            break
         page += 1
-    records.sort(key=lambda r: int(r['sequenceIndex']))
-    (folder / 'trip.json').write_text(json.dumps(records))
+        if not result['hasMoreData']:
+            records.sort(key=lambda r: int(r['sequenceIndex']))
+            saved.write_text(json.dumps(records))
 
     def save(record):
         target = folder / f"{int(record['sequenceIndex']):05d}.jpg"

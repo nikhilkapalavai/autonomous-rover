@@ -62,6 +62,7 @@ def test_a_box_leads_back_to_the_right_spot(heading):
 
 def test_a_box_above_the_horizon_is_not_on_the_road():
     assert on_ground(Box('D40', 0, 100, 50, 200), CAMERA) is None
+    assert on_ground(Box('D20', 900, 100, 1200, 700), CAMERA) is None      # a tree reaching the ground
 
 
 def test_a_measured_tilt_and_turn_put_a_spot_where_it_is():

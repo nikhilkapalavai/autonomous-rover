@@ -3,6 +3,7 @@ import math
 from dataclasses import dataclass
 
 EARTH = 6371000.0
+SLOPE = 3.0         # degrees a road may rise above the horizon before a find cannot be on it
 
 
 @dataclass(frozen=True)
@@ -59,10 +60,11 @@ def on_ground(box, camera):
     """Return (metres ahead, metres to the right, rough area in square metres) for a box.
 
     The near edge of the box is used, because a small error in the camera's tilt matters
-    much less close to the car.
+    much less close to the car. The result is None for a find that cannot be on the road, such
+    as a tree against the sky.
     """
     near = distance_ahead(box.bottom, camera)
-    if math.isinf(near):
+    if math.isinf(near) or box.top < camera.horizon - camera.focal * math.tan(math.radians(SLOPE)):
         return None
     far = min(distance_ahead(box.top, camera), near + 10)
     middle = (box.left + box.right) / 2 - camera.straight_ahead

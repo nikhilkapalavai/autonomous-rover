@@ -93,3 +93,26 @@ def test_it_gives_up_when_refused_or_after_five_tries(monkeypatch):
     with pytest.raises(ConnectionResetError):
         fetch.get('photo')
     assert len(waits) == 4
+
+
+def test_a_trip_that_is_already_here_is_not_asked_for_again(tmp_path, monkeypatch):
+    asked = []
+
+    def get(url):
+        asked.append(url)
+        if 'page=1' in url:
+            return b'{"result": {"data": [{"sequenceIndex": "2", "imageLthUrl": "b"}], "hasMoreData": true}}'
+        if 'page=2' in url:
+            return b'{"result": {"data": [{"sequenceIndex": "1", "imageLthUrl": "a"}], "hasMoreData": false}}'
+        return url.encode()
+
+    monkeypatch.setattr(fetch, 'get', get)
+    monkeypatch.setattr(fetch, 'DATA', tmp_path)
+    folder = fetch.trip(7)
+    assert (folder / '00001.jpg').read_bytes() == b'a' and (folder / '00002.jpg').read_bytes() == b'b'
+    assert len(asked) == 4
+    fetch.trip(7)
+    assert len(asked) == 4
+    (folder / '00002.jpg').unlink()
+    fetch.trip(7)
+    assert asked[4:] == ['b']

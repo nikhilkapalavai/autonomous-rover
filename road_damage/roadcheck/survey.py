@@ -4,6 +4,7 @@
 """
 import argparse
 import json
+from dataclasses import replace
 from pathlib import Path
 
 from roadcheck.aim import measure
@@ -30,6 +31,17 @@ def read_trip(folder, origin=None):
                           *to_metres(lat, lng, origin), float(record['heading'])))
         by_name[name] = record
     return while_moving(shots), by_name, origin
+
+
+def aimed(folder, shots, camera):
+    """The camera of each photo by name. Measuring takes minutes, so it is saved with the trip."""
+    saved = folder / 'aim.json'
+    known = json.loads(saved.read_text()) if saved.exists() else {}
+    if not all(shot.name in known for shot in shots):
+        found = measure([folder.parent / shot.name for shot in shots], shots, camera)
+        known = {shot.name: [c.tilt, c.turn] for shot, c in zip(shots, found)}
+        saved.write_text(json.dumps(known))
+    return {s.name: replace(camera, tilt=known[s.name][0], turn=known[s.name][1]) for s in shots}
 
 
 def build(photos, cameras, records, origin):
@@ -92,7 +104,7 @@ def main():
         for shot, (width, height, boxes) in zip(shots, finds(args.weights, paths, args.size,
                                                              args.device, args.confidence)):
             photos.append((shot, boxes))
-        cameras.update(zip([s.name for s in shots], measure(paths, shots, Camera(width, height))))
+        cameras.update(aimed(folder, shots, Camera(width, height)))
     write_page(build(photos, cameras, records, origin), DATA / 'trips' / 'map.html')
     print(DATA / 'trips' / 'map.html')
 

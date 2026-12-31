@@ -2,6 +2,7 @@ import json
 
 import numpy as np
 
+from roadcheck import survey
 from roadcheck.evaluate import report
 from roadcheck.labels import Box
 from roadcheck.place import Camera
@@ -38,6 +39,21 @@ def test_two_trips_become_one_ranked_map(tmp_path):
     write_page(result, tmp_path / 'map.html')
     page = (tmp_path / 'map.html').read_text(encoding='utf8')
     assert '/*DATA*/null' not in page and '"trips":2' in page
+
+
+def test_the_camera_aim_is_measured_once_and_then_reused(tmp_path, monkeypatch):
+    folder, camera, calls = save_trip(tmp_path, 1), Camera(1280, 720), []
+    shots, _, _ = read_trip(folder)
+
+    def measure(paths, shots, camera):
+        calls.append(paths)
+        return [Camera(1280, 720, tilt=-i / 10, turn=2) for i in range(len(shots))]
+
+    monkeypatch.setattr(survey, 'measure', measure)
+    first = survey.aimed(folder, shots, camera)
+    assert survey.aimed(folder, shots, camera) == first and len(calls) == 1
+    assert first[shots[7].name] == Camera(1280, 720, tilt=-0.7, turn=2)
+    assert calls[0][7] == tmp_path / shots[7].name
 
 
 def test_the_page_data_cannot_end_the_script_early(tmp_path):

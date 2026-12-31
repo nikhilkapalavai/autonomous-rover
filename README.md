@@ -46,8 +46,8 @@ ones, even with faster obstacles. These numbers are from the second of two round
 ## Add-on in progress: road damage
 
 [`road_damage`](road_damage) looks for cracks and potholes in street photos with GPS and ranks
-stretches of road by repair priority. The detector has not been trained yet, so there are no
-results.
+stretches of road by repair priority. Every step runs, but only a small trial detector has been
+trained so far, so there are no real results yet.
 
 ## Setup
 
