@@ -1,6 +1,6 @@
 """Finds photos that show the same place, so none of them can sit in both training and test.
 
-    python -m roadcheck.alike        # rewrites split.json; takes about 10 minutes
+    python -m roadcheck.alike        # rewrites split.json; takes about 20 minutes on a laptop
 
 The United States photos are frames from Street View drives whose numbers were shuffled, so
 the numbers say nothing about which photos belong together. The photos themselves are compared:

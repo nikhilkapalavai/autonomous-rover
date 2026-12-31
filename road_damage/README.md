@@ -23,8 +23,8 @@ been trained yet, so there are no results.
 
 - **No street is in both training and test.** The United States photos are frames from Street View
   drives with their numbers shuffled, and the dataset does not mention it. My first split kept
-  neighbouring numbers together, which did nothing: about a third of its test photos had a
-  look-alike in training. `roadcheck.alike` now matches the photos themselves, keeps matching
+  neighbouring numbers together, which did nothing: 368 of its 900 test photos had a
+  look-alike outside the test set. `roadcheck.alike` now matches the photos themselves, keeps matching
   photos on one side, and drops training photos with even a weak match to a held-out one.
 - **The confidence cut-off is chosen on separate photos**, then the test photos are scored once.
 - **The error range redraws whole groups of matching photos**, because photos of the same street
