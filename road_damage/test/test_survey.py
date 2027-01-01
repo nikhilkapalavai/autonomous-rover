@@ -41,6 +41,17 @@ def test_two_trips_become_one_ranked_map(tmp_path):
     assert '/*DATA*/null' not in page and '"trips":2' in page
 
 
+def test_road_seen_only_from_far_off_is_not_called_clean(tmp_path):
+    shots, records, origin = read_trip(save_trip(tmp_path, 1))
+    high, level = Camera(1280, 720, tilt=-12), Camera(1280, 720, tilt=-5)
+    cameras = {s.name: high if i < 20 else level for i, s in enumerate(shots)}
+    crack = Box('D00', 600, 600, 640, 715, 0.6)
+    found = build([(s, [crack] if i == 1 else []) for i, s in enumerate(shots)], cameras, records, origin)
+    pieces = sorted(found['pieces'], key=lambda p: p['y'])
+    assert pieces[0]['defects'] and not pieces[0]['unseen']      # a find counts however far off it is
+    assert pieces[1]['unseen'] and pieces[2]['unseen'] and not pieces[-1]['unseen']
+
+
 def test_the_camera_aim_is_measured_once_and_then_reused(tmp_path, monkeypatch):
     folder, camera, calls = save_trip(tmp_path, 1), Camera(1280, 720), []
     shots, _, _ = read_trip(folder)

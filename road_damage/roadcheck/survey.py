@@ -11,10 +11,13 @@ from roadcheck.aim import measure
 from roadcheck.fetch import DATA, trip as fetch_trip
 from roadcheck.labels import NAMES
 from roadcheck.merge import certainty, merge
-from roadcheck.place import Camera, Shot, to_degrees, to_metres, while_moving
+from roadcheck.place import Camera, Shot, distance_ahead, to_degrees, to_metres, while_moving
 from roadcheck.rank import amounts, piece_of, pieces, rank, steadiness
 
 PAGE = Path(__file__).with_name('map.html')
+# A phone tilted up sees the road only from far off. Photos that saw none of it nearer than this had
+# no finds at all (0 of 32), where other trips on the same road did (21 of 64).
+CLOSE = 7.0         # metres
 
 
 def read_trip(folder, origin=None):
@@ -52,6 +55,8 @@ def build(photos, cameras, records, origin):
     table = amounts(defects, centres)
     order, scores = rank(table)
     steady = steadiness(table)
+    looked = {piece_of(s.road, s.east, s.north, centres) for s in shots
+              if distance_ahead(cameras[s.name].height, cameras[s.name]) <= CLOSE}
     members = {}
     for defect in defects:
         i = piece_of(defect.road, defect.east, defect.north, centres)
@@ -73,6 +78,7 @@ def build(photos, cameras, records, origin):
         listed.append({'rank': place if scores[i] > 0 else None, 'score': round(float(scores[i]), 2),
                        'steady': round(float(steady[i]), 2), 'x': round(east, 1), 'y': round(north, 1),
                        'lat': round(lat, 6), 'lng': round(lng, 6), 'road': road,
+                       'unseen': i not in looked and i not in members,
                        'defects': sorted(map(describe, members.get(i, [])), key=lambda d: -d['sure'])})
     lines = {}
     for shot in shots:

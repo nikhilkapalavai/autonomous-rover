@@ -43,11 +43,12 @@ ones, even with faster obstacles. These numbers are from the second of two round
     bash scripts/demo.sh                 # type commands to the rover
     bash scripts/demo.sh 1002 follow     # a room with a person to follow
 
-## Add-on in progress: road damage
+## Add-on: road damage
 
 [`road_damage`](road_damage) looks for cracks and potholes in street photos with GPS and ranks
-stretches of road by repair priority. Every step runs, but only a small trial detector has been
-trained so far, so there are no real results yet.
+stretches of road by repair priority. On 961 photos of streets it had never seen, the detector scored
+F1 0.68. It is good at cracks and weak on potholes. How well it does on the map's own phone photos has
+not been measured yet.
 
 ## Setup
 

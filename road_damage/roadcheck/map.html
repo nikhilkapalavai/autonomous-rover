@@ -17,7 +17,7 @@ main{max-width:1200px;margin:auto;padding:24px 16px}h1{font-size:24px;margin:0 0
 svg.map{width:100%;height:520px;display:block;touch-action:none;cursor:grab}
 .road{fill:none;stroke:var(--road);stroke-width:3;vector-effect:non-scaling-stroke;stroke-linejoin:round}
 .piece{stroke:var(--card);stroke-width:2;vector-effect:non-scaling-stroke;cursor:pointer}
-.piece.none{fill:var(--s0);stroke:var(--road);stroke-width:1.5}.piece.on{stroke:var(--ink);stroke-width:3}
+.piece.none{fill:var(--s0);stroke:var(--road);stroke-width:1.5}.piece.unseen{fill:var(--road);stroke:none}.piece.on{stroke:var(--ink);stroke-width:3}
 .tag{font-weight:600;fill:var(--ink);paint-order:stroke;stroke:var(--card);pointer-events:none}
 .key{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--soft);margin-top:8px}
 .key i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px;vertical-align:-1px}
@@ -46,29 +46,31 @@ const $=i=>document.getElementById(i),NS='http://www.w3.org/2000/svg';
 const el=(n,a={},t)=>{const e=document.createElement(n);Object.assign(e,a);if(t!=null)e.textContent=t;return e};
 const sv=(n,a,t)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(t!=null)e.textContent=t;return e};
 const bad=D.pieces.filter(p=>p.score>0),worst=Math.max(...bad.map(p=>p.score),1);
+const unseen=D.pieces.filter(p=>p.unseen).length,nothing=p=>p.unseen?'Camera pointed too high to tell':'No damage found';
 const step=s=>s<=0?0:Math.min(4,1+Math.floor(4*s/worst));
-$('about').textContent=`${D.photos} photos from ${D.trips} trips. Damage was found on ${bad.length} of ${D.pieces.length} pieces of road.`;
+$('about').textContent=`${D.photos} photos from ${D.trips} trips. Damage was found on ${bad.length} of ${D.pieces.length} pieces of road.`+(unseen?` On ${unseen} more, the camera pointed too high to tell.`:'');
 const all=D.lines.flat(),xs=all.map(p=>p[0]),ys=all.map(p=>-p[1]);
 const map=$('map'),w=Math.max(...xs)-Math.min(...xs)||100,h=Math.max(...ys)-Math.min(...ys)||100,m=Math.max(w,h)*.06;
 let view=[Math.min(...xs)-m,Math.min(...ys)-m,w+2*m,h+2*m];
 D.lines.forEach(l=>map.append(sv('polyline',{class:'road',points:l.map(p=>`${p[0]},${-p[1]}`).join(' ')})));
 const dots=new Map(),tags=[];
-[...D.pieces].reverse().forEach(p=>{const s=step(p.score),c=sv('circle',{class:'piece'+(s?'':' none'),cx:p.x,cy:-p.y});
- if(s)c.style.fill=`var(--s${s})`;c.append(sv('title',{},p.rank?`Rank ${p.rank}, score ${p.score}`:'No damage found'));
+[...D.pieces].reverse().forEach(p=>{const s=step(p.score),c=sv('circle',{class:'piece'+(s?'':p.unseen?' unseen':' none'),cx:p.x,cy:-p.y});
+ if(s)c.style.fill=`var(--s${s})`;c.append(sv('title',{},p.rank?`Rank ${p.rank}, score ${p.score}`:nothing(p)));
  c.onclick=()=>show(p);map.append(c);dots.set(p,c)});
 bad.slice(0,10).forEach(p=>{const t=sv('text',{class:'tag'},p.rank);map.append(t);tags.push([p,t])});
 function draw(){map.setAttribute('viewBox',view.join(' '));const b=map.getBoundingClientRect(),u=Math.max(view[2]/b.width,view[3]/b.height);
- dots.forEach((c,p)=>c.setAttribute('r',(p.score>0?6:4)*u));
+ dots.forEach((c,p)=>c.setAttribute('r',(p.score>0?6:p.unseen?2.5:4)*u));
  const shown=[];tags.forEach(([p,t])=>{const clear=shown.every(q=>Math.hypot(q.x-p.x,q.y-p.y)>20*u);t.style.display=clear?'':'none';if(clear)shown.push(p);t.setAttribute('x',p.x+8*u);t.setAttribute('y',-p.y-6*u);t.style.fontSize=13*u+'px';t.style.strokeWidth=3*u})}
 map.onwheel=e=>{e.preventDefault();const q=new DOMPoint(e.clientX,e.clientY).matrixTransform(map.getScreenCTM().inverse()),k=e.deltaY>0?1.2:1/1.2;
  view=[q.x-(q.x-view[0])*k,q.y-(q.y-view[1])*k,view[2]*k,view[3]*k];draw()};
 let grab=null;map.onpointerdown=e=>{grab=[e.clientX,e.clientY,...view]};window.addEventListener('pointerup',()=>grab=null);
 map.onpointermove=e=>{if(!grab)return;const b=map.getBoundingClientRect(),u=Math.max(view[2]/b.width,view[3]/b.height);
  view[0]=grab[2]-(e.clientX-grab[0])*u;view[1]=grab[3]-(e.clientY-grab[1])*u;draw()};
+function seenKey(){const x=el('span'),i=el('i',{style:'background:var(--road);width:6px;height:6px;vertical-align:2px'});x.append(i,'camera too high to tell');return x}
 $('key').append(...[[0,'none found'],[1,'low'],[2,''],[3,''],[4,'most urgent']].map(([s,t])=>{const x=el('span'),i=el('i');i.style.background=`var(--s${s})`;
- if(!s)i.style.border='1.5px solid var(--road)';x.append(i,t);return x}),el('span',{},'Scroll to zoom, drag to move'));
+ if(!s)i.style.border='1.5px solid var(--road)';x.append(i,t);return x}),...(unseen?[seenKey()]:[]),el('span',{},'Scroll to zoom, drag to move'));
 function show(p){dots.forEach((c,q)=>c.classList.toggle('on',q===p));const box=$('detail');
- box.replaceChildren(el('h2',{style:'font-size:18px;margin:0 0 8px'},p.rank?`Rank ${p.rank}`:'No damage found'));
+ box.replaceChildren(el('h2',{style:'font-size:18px;margin:0 0 8px'},p.rank?`Rank ${p.rank}`:nothing(p)));
  if(!p.defects.length)return;let n=0;const holder=el('div'),nav=el('div',{style:'display:flex;gap:8px;align-items:center;margin-top:8px'});
  const paint=()=>{const d=p.defects[n],s=el('div',{className:'shot'}),i=el('img',{src:d.photo,alt:`Street photo with a ${d.kind} marked`}),b=el('b');
   const [l,t,r,o]=d.box;b.style.cssText=`left:${l*100}%;top:${t*100}%;width:${(r-l)*100}%;height:${(o-t)*100}%`;s.append(i,b);

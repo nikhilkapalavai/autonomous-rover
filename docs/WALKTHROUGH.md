@@ -262,8 +262,9 @@ how obstacles are moving, and Nav2's controller only sees where they are now.
 ## 10. The road-damage add-on
 
 This is a separate program in [`road_damage`](../road_damage). It takes street photos with GPS, finds
-cracks and potholes, and ranks 50 m pieces of road by how much they need repair. **It has no real
-results yet.** Only a small trial detector has been trained.
+cracks and potholes, and ranks 50 m pieces of road by how much they need repair. On 961 photos of
+streets it had never seen, it found 74% of the labelled damage, and 64% of what it marked was right
+(**F1 0.68**, 95% range 0.67 to 0.70). It is weak on potholes, finding 9 of 31.
 
 1. **Find damage** (`detect.py`). A YOLO detector draws a box around each crack or pothole and says
    how sure it is.
@@ -281,6 +282,11 @@ results yet.** Only a small trial detector has been trained.
 frames from the same drives with their numbers shuffled, so 368 of 900 test photos had a
 look-alike outside the test set. A detector could have scored well by remembering streets.
 `alike.py` now compares the photos themselves and keeps every street on one side.
+
+**"Nothing found" can mean "could not see".** One whole road on the first map looked perfect. The phone
+on that drive pointed 11 to 12 degrees up, so the nearest road in view was about 8 m away. On the stretch the
+other drives also covered, it found damage in 0 of 32 photos and they found it in 21 of 64. The map now
+says "camera too high to tell" for road that was never seen from nearer than 7 m.
 
 **Three scores, for three questions.** The "choose" photos set the confidence cut-off. The test
 photos give the fair score on new streets, and are used once. Photos marked by hand

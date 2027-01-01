@@ -1,0 +1,35 @@
+{
+  "scored_on": "test",
+  "size": 640,
+  "photos": 961,
+  "confidence": 0.25,
+  "f1": 0.6842679467597643,
+  "f1_low": 0.6663943226821124,
+  "f1_high": 0.7014872445756448,
+  "kinds": {
+    "crack along the road": {
+      "found": 1018,
+      "false_alarms": 601,
+      "missed": 263,
+      "f1": 0.7020689655172414
+    },
+    "crack across the road": {
+      "found": 433,
+      "false_alarms": 243,
+      "missed": 202,
+      "f1": 0.6605644546147978
+    },
+    "crocodile cracking": {
+      "found": 108,
+      "false_alarms": 32,
+      "missed": 73,
+      "f1": 0.6728971962616822
+    },
+    "pothole": {
+      "found": 9,
+      "false_alarms": 11,
+      "missed": 22,
+      "f1": 0.35294117647058826
+    }
+  }
+}
